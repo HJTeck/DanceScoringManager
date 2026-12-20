@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useSync } from '../sync.js';
 import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge, judgesForParticipant } from '../../../shared/scoring.js';
-import { deriveBracket, voteKey, canVote } from '../../../shared/battle.js';
+import { deriveBracket, deriveSmoke, voteKey, canVote } from '../../../shared/battle.js';
 import { TopBar, Tabs, Toasts, Loading, useStored, Who, Avatar, fmt, Empty } from '../ui.jsx';
 
 function CriterionInput({ crit, value, step, disabled, onCommit }) {
@@ -43,7 +43,7 @@ export default function JudgePage({ token }) {
   const me = state.judges[actor.judgeId];
   if (!me) return <div className="center-page"><div className="card narrow">You have been removed as a judge. Ask the admin.</div></div>;
 
-  const cats = Object.values(state.categories).filter((c) => c.judgeIds?.includes(me.id) && (c.type === 'showcase' || c.type === 'battle'))
+  const cats = Object.values(state.categories).filter((c) => c.judgeIds?.includes(me.id) && ['showcase', 'battle', 'smoke'].includes(c.type))
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   const cat = state.categories[catId] && cats.find((c) => c.id === catId) ? state.categories[catId] : cats[0];
 
@@ -57,10 +57,10 @@ export default function JudgePage({ token }) {
       )}
       {!cat ? <main className="content"><Empty>You are not assigned to any category yet. Please wait for the admin.</Empty></main> : (
         <>
-          <Tabs value={cat.type !== 'battle' && tab === 'battle' ? 'score' : tab} onChange={setTab}
-            tabs={cat.type === 'battle' ? [['battle', cat.live ? 'Battle 🔴' : 'Battle'], ['score', 'Audition'], ['ranking', 'My audition ranking']] : [['score', 'Score'], ['ranking', 'My ranking']]} />
+          <Tabs value={cat.type === 'smoke' ? 'battle' : cat.type !== 'battle' && tab === 'battle' ? 'score' : tab} onChange={setTab}
+            tabs={cat.type === 'smoke' ? [['battle', cat.live ? 'Battle 🔴' : 'Battle']] : cat.type === 'battle' ? [['battle', cat.live ? 'Battle 🔴' : 'Battle'], ['score', 'Audition'], ['ranking', 'My audition ranking']] : [['score', 'Score'], ['ranking', 'My ranking']]} />
           <main className="content">
-            {cat.type === 'battle' && tab === 'battle' ? <VotePanel state={state} cat={cat} me={me} dispatch={dispatch} />
+            {cat.type === 'smoke' || (cat.type === 'battle' && tab === 'battle') ? <VotePanel state={state} cat={cat} me={me} dispatch={dispatch} />
               : tab === 'ranking' ? <MyRanking state={state} cat={cat} me={me} />
               : <ScoreSheet state={state} cat={cat} me={me} pid={pid} setPid={setPid} dispatch={dispatch} />}
           </main>
@@ -162,20 +162,21 @@ function MyRanking({ state, cat, me }) {
 
 function VotePanel({ state, cat, me, dispatch }) {
   const live = cat.live;
-  const br = deriveBracket(cat);
+  const isSmoke = cat.type === 'smoke';
+  const br = isSmoke ? deriveSmoke(cat) : deriveBracket(cat);
   const m = live && br.matches[live.matchId];
   if (!m) return <Empty>No battle is live right now. This screen updates automatically when the admin starts the next battle.</Empty>;
   const attempt = live.attempt || 0;
   const mine = state.votes?.[voteKey(cat.id, m.id, attempt, me.id)];
   const open = canVote(cat, m.id, attempt);
-  const round = br.rounds[m.round];
+  const title = isSmoke ? `${cat.name} · Battle ${m.index + 1}` : `${br.rounds[m.round].name} · Battle ${m.index + 1}`;
   const vote = (choice) => dispatch('battle.vote', { categoryId: cat.id, matchId: m.id, attempt, judgeId: me.id, choice });
   const A = state.participants[m.a];
   const B = state.participants[m.b];
   return (
     <div className="vote-panel">
       <div className="row between">
-        <b>{round.name} · Battle {m.index + 1}</b>
+        <b>{title}</b>
         <span className={`badge ${attempt ? 'warn' : 'live'}`}>{attempt ? 'EXTENSION ROUND' : 'MAIN ROUND'}</span>
       </div>
       {m.winner ? <div className="banner locked">Result: {state.participants[m.winner]?.name} wins</div>

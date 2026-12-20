@@ -110,7 +110,7 @@ wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
 
-  ws.send(JSON.stringify({ type: 'hello', actor, seq: store.seq, state: filterStateFor(store.state, actor) }));
+  ws.send(JSON.stringify({ type: 'hello', actor, seq: store.seq, serverTime: Date.now(), state: filterStateFor(store.state, actor) }));
 
   ws.on('message', (data) => {
     let msg;

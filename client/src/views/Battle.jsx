@@ -234,28 +234,7 @@ function LivePanel({ state, cat, m, br, canEdit, dispatch }) {
         <div className={`side ${m.winner && m.winner === m.b ? 'win' : ''}`}><Avatar p={state.participants[m.b]} size={72} /><b>{name(state, m.b)}</b><span className="count">{t.b}</span></div>
       </div>
 
-      <table className="grid votes">
-        <thead><tr><th className="left">Judge</th><th>Vote</th>{canEdit && <th>Key in (hand signals)</th>}</tr></thead>
-        <tbody>
-          {(cat.judgeIds || []).map((j) => {
-            const v = t.votes[j];
-            return (
-              <tr key={j}>
-                <td className="left">{state.judges[j]?.name}</td>
-                <td>{v === undefined ? <span className="muted">waiting…</span> : v === 'tie' ? 'TIE' : name(state, v)}</td>
-                {canEdit && (
-                  <td className="row gap center">
-                    <button className={`btn small ${v === m.a ? 'primary' : ''}`} onClick={() => vote(j, m.a)}>#{state.participants[m.a]?.number}</button>
-                    <button className={`btn small ${v === 'tie' ? 'primary' : ''}`} onClick={() => vote(j, 'tie')}>Tie</button>
-                    <button className={`btn small ${v === m.b ? 'primary' : ''}`} onClick={() => vote(j, m.b)}>#{state.participants[m.b]?.number}</button>
-                    {v !== undefined && <button className="btn tiny" onClick={() => vote(j, null)}>✕</button>}
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <VoteTable state={state} cat={cat} m={m} t={t} canEdit={canEdit} vote={vote} />
 
       <div className="stat">
         {m.winner ? <>Winner: <b>{name(state, m.winner)}</b> {m.method === 'admin' ? '(admin decision)' : ''}</>
@@ -286,6 +265,33 @@ function LivePanel({ state, cat, m, br, canEdit, dispatch }) {
         </div>
       )}
     </div>
+  );
+}
+
+export function VoteTable({ state, cat, m, t, canEdit, vote }) {
+  return (
+    <table className="grid votes">
+      <thead><tr><th className="left">Judge</th><th>Vote</th>{canEdit && <th>Key in (hand signals)</th>}</tr></thead>
+      <tbody>
+        {(cat.judgeIds || []).map((j) => {
+          const v = t.votes[j];
+          return (
+            <tr key={j}>
+              <td className="left">{state.judges[j]?.name}</td>
+              <td>{v === undefined ? <span className="muted">waiting…</span> : v === 'tie' ? 'TIE' : name(state, v)}</td>
+              {canEdit && (
+                <td className="row gap center">
+                  <button className={`btn small ${v === m.a ? 'primary' : ''}`} onClick={() => vote(j, m.a)}>#{state.participants[m.a]?.number}</button>
+                  <button className={`btn small ${v === 'tie' ? 'primary' : ''}`} onClick={() => vote(j, 'tie')}>Tie</button>
+                  <button className={`btn small ${v === m.b ? 'primary' : ''}`} onClick={() => vote(j, m.b)}>#{state.participants[m.b]?.number}</button>
+                  {v !== undefined && <button className="btn tiny" onClick={() => vote(j, null)}>✕</button>}
+                </td>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 

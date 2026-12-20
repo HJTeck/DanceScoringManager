@@ -32,6 +32,10 @@ async function idbSet(key, val) {
   } catch { /* storage unavailable: still works in memory */ }
 }
 
+// Hub clock, so timers show the same time on every device even if their clocks differ.
+let clockOffset = 0;
+export const hubNow = () => Date.now() + clockOffset;
+
 function deviceId() {
   let id = localStorage.getItem('dsm.device');
   if (!id) localStorage.setItem('dsm.device', (id = newId('dev_')));
@@ -91,6 +95,7 @@ class SyncClient {
 
   onMessage(msg) {
     if (msg.type === 'hello') {
+      if (msg.serverTime) clockOffset = msg.serverTime - Date.now();
       this.actor = msg.actor;
       this.confirmed = msg.state;
       this.status = 'online';

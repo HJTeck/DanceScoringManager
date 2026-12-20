@@ -87,6 +87,12 @@ for (const [ji, jid] of judges.entries()) {
   }
 }
 
+// ---- 7 to Smoke: 8 dancers, first to 7, 10-minute limit ----
+const smokeId = await put('categories', { eventId, name: '7 to Smoke', type: 'smoke', judgeIds: judges, pointsToWin: 7, timeLimitMin: 10, order: [] });
+const smokers = [];
+for (const [i, name] of ['Ace', 'Blaze', 'Cypher', 'Drift', 'Echo', 'Fury', 'Ghost', 'Halo'].entries()) smokers.push(await put('participants', { categoryId: smokeId, number: 201 + i, name, crew: '' }));
+await admin.send('entity.patch', { coll: 'categories', id: smokeId, patch: { order: smokers } });
+
 await admin.send('stage.set', { categoryId: catId, currentId: parts[2], nextId: parts[3] });
 await admin.send('display.set', { eventId, patch: { mode: 'ranking', categoryId: catId, revealCount: 3 } });
 admin.ws.close();

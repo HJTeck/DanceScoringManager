@@ -1,7 +1,7 @@
 // Shared data model: used by the hub (authoritative) and by every device (optimistic local copy).
 // State is changed ONLY by applying operations ("ops"). Each op = { id, type, payload, actor, ts, seq }.
 
-import { deriveBracket, canVote, voteKey } from './battle.js';
+import { deriveBracket, deriveSmoke, matchesOf, canVote, voteKey } from './battle.js';
 
 export const COLLECTIONS = ['events', 'judges', 'categories', 'participants'];
 
@@ -107,7 +107,7 @@ export function validate(s, op, actor) {
       if (!cat.judgeIds?.includes(p.judgeId)) return 'You are not judging this category';
       if (!canVote(cat, p.matchId, p.attempt)) return 'Voting is closed for this battle';
     }
-    const m = deriveBracket(cat).matches[p.matchId] || cat.smoke?.matches?.[p.matchId];
+    const m = matchesOf(cat)[p.matchId];
     if (!m) return 'Battle not found';
     if (p.choice !== null && p.choice !== 'tie' && p.choice !== m.a && p.choice !== m.b) return 'Invalid vote';
     return null;
@@ -122,6 +122,19 @@ export function validate(s, op, actor) {
       if (!m) return 'Battle not found';
       if (p.winner && p.winner !== m.a && p.winner !== m.b) return 'Winner must be one of the two dancers';
     }
+    return null;
+  }
+
+  if (type === 'smoke.result' || type === 'smoke.undo' || type === 'smoke.set') {
+    if (!isAdmin) return 'Only the admin can run 7 to Smoke';
+    const cat = s.categories[p.categoryId];
+    if (!cat || cat.type !== 'smoke') return 'Category not found';
+    if (type === 'smoke.set') return null;
+    const sm = deriveSmoke(cat);
+    if (!sm.started) return '7 to Smoke has not started';
+    if (type === 'smoke.undo') return cat.smoke.results?.length || cat.smoke.finished ? null : 'Nothing to undo';
+    if (!sm.current || sm.current.id !== p.matchId) return 'That battle is already decided';
+    if (p.winner !== sm.current.a && p.winner !== sm.current.b) return 'Winner must be one of the two dancers';
     return null;
   }
 
@@ -175,6 +188,35 @@ export function apply(s, op) {
     case 'battle.live': {
       const cat = s.categories[p.categoryId];
       return put(s, 'categories', cat.id, { ...cat, live: p.live === null ? null : { ...(cat.live || {}), ...p.live } });
+    }
+    case 'smoke.result': {
+      const cat = s.categories[p.categoryId];
+      const smoke = { ...cat.smoke, results: [...(cat.smoke.results || []), { winner: p.winner, method: p.method || 'admin' }] };
+      return put(s, 'categories', cat.id, { ...cat, smoke });
+    }
+    case 'smoke.undo': {
+      const cat = s.categories[p.categoryId];
+      const smoke = cat.smoke.finished ? { ...cat.smoke, finished: null } : { ...cat.smoke, results: cat.smoke.results.slice(0, -1) };
+      return put(s, 'categories', cat.id, { ...cat, smoke, live: null }); // voting restarts for the re-opened battle
+    }
+    case 'smoke.set': {
+      // Start/restart (p.start), timer actions (p.timer = 'start'|'pause'|'reset'), or finish (p.finished).
+      const cat = s.categories[p.categoryId];
+      const now = op.ts || Date.now();
+      let smoke = { ...(cat.smoke || {}) };
+      if (p.start) {
+        const mins = Number(cat.timeLimitMin) || 0;
+        smoke = { id: p.start.id, queue: p.start.queue, results: [], finished: null, timer: mins ? { durationMs: mins * 60000, elapsedMs: 0, startedAt: null } : null };
+      }
+      if (p.timer && smoke.timer) {
+        const t = { ...smoke.timer };
+        if (p.timer === 'start' && !t.startedAt) t.startedAt = now;
+        if (p.timer === 'pause' && t.startedAt) { t.elapsedMs = (t.elapsedMs || 0) + (now - t.startedAt); t.startedAt = null; }
+        if (p.timer === 'reset') { t.elapsedMs = 0; t.startedAt = null; }
+        smoke.timer = t;
+      }
+      if ('finished' in p) smoke.finished = p.finished;
+      return put(s, 'categories', cat.id, { ...cat, smoke });
     }
     case 'stage.set': {
       const cat = s.categories[p.categoryId];

@@ -4,6 +4,7 @@ import { showcaseRanking, participantsOf } from '../../../shared/scoring.js';
 import { fmt } from '../ui.jsx';
 import { deriveBracket, tally, nextMatch } from '../../../shared/battle.js';
 import { BracketTree } from './Battle.jsx';
+import { SmokeScreen } from './Smoke.jsx';
 
 function Photo({ p, className = '' }) {
   return p?.photo
@@ -157,6 +158,7 @@ export default function Screen({ state, event }) {
   if (mode === 'slides') body = <Slides slides={d.slides || []} seconds={d.slideSeconds} />;
   else if (mode === 'ranking' && cat) body = <Ranking state={state} cat={cat} d={d} />;
   else if (mode === 'stage' && cat) body = <Stage state={state} cat={cat} />;
+  else if (mode === 'smoke' && cat) body = <SmokeScreen state={state} cat={cat} />;
   else if (mode === 'battle' && cat) body = <LiveBattle state={state} cat={cat} />;
   else if (mode === 'bracket' && cat) body = <div className="scr-ranking"><div className="scr-heading">{cat.name} · Bracket</div><div className="scr-bracket"><BracketTree state={state} cat={cat} big /></div></div>;
   else if (mode === 'battlelist' && cat) body = <BattleListScreen state={state} cat={cat} />;

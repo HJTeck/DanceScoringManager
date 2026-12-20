@@ -93,3 +93,50 @@ export function canVote(cat, matchId, attempt) {
   const live = cat.live;
   return !!live && live.matchId === matchId && live.attempt === attempt && live.open && !cat.locked;
 }
+
+// ---------------- 7 to Smoke ----------------
+// cat.smoke = { id, queue: [participantIds at start], results: [{ winner, method }], timer, finished }
+// cat.pointsToWin (default 7), cat.timeLimitMin (null = no limit)
+// The front two dancers battle. Winner stays at the front and gets a point; loser goes to the back.
+export function deriveSmoke(cat) {
+  const sm = cat?.smoke;
+  const target = Number(cat?.pointsToWin) || 7;
+  const empty = { started: false, queue: [], points: {}, history: [], current: null, matches: {}, champion: null, target, standings: [] };
+  if (!sm?.queue?.length || sm.queue.length < 2) return empty;
+  let queue = [...sm.queue];
+  const points = Object.fromEntries(queue.map((id) => [id, 0]));
+  const history = [];
+  const matches = {};
+  let champion = null;
+  for (const [i, r] of (sm.results || []).entries()) {
+    const [a, b, ...rest] = queue;
+    const m = { id: `${sm.id}:s${i}`, index: i, a, b, winner: r.winner, method: r.method };
+    history.push(m);
+    matches[m.id] = m;
+    const loser = r.winner === a ? b : a;
+    points[r.winner] = (points[r.winner] || 0) + 1;
+    queue = [r.winner, ...rest, loser];
+    if (points[r.winner] >= target) { champion = r.winner; break; }
+  }
+  if (!champion && sm.finished?.winner) champion = sm.finished.winner;
+  let current = null;
+  if (!champion) {
+    const i = history.length;
+    current = { id: `${sm.id}:s${i}`, index: i, a: queue[0], b: queue[1], winner: null };
+    matches[current.id] = current;
+  }
+  const standings = Object.entries(points).map(([id, p]) => ({ id, points: p })).sort((x, y) => y.points - x.points || queue.indexOf(x.id) - queue.indexOf(y.id));
+  return { started: true, queue, points, history, current, matches, champion, target, standings, finished: sm.finished || null };
+}
+
+// Timer: { durationMs, elapsedMs, startedAt|null }. `now` should be hub time (see sync clock offset).
+export function timerRemaining(timer, now) {
+  if (!timer?.durationMs) return null;
+  const elapsed = (timer.elapsedMs || 0) + (timer.startedAt ? Math.max(0, now - timer.startedAt) : 0);
+  return Math.max(0, timer.durationMs - elapsed);
+}
+
+// All matches a vote can refer to, for either battle format.
+export function matchesOf(cat) {
+  return cat?.type === 'smoke' ? deriveSmoke(cat).matches : deriveBracket(cat).matches;
+}

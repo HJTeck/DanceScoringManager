@@ -7,7 +7,7 @@ import { Avatar, eventCategories, Empty } from '../ui.jsx';
 const TYPES = [
   ['showcase', 'Showcase (judges score criteria)'],
   ['battle', 'Battle (audition → Top N bracket)'],
-  ['smoke', '7 to Smoke — coming in phase 4'],
+  ['smoke', '7 to Smoke (queue, first to N points)'],
 ];
 
 // Text field that saves when you leave it (avoids one change per key press).
@@ -154,14 +154,18 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         <label>Name <Field value={cat.name} onSave={(v) => set({ name: v })} /></label>
         <label>Format
           <select value={cat.type} onChange={(e) => set({ type: e.target.value })}>
-            {TYPES.map(([v, l]) => <option key={v} value={v} disabled={v === 'smoke'}>{l}</option>)}
+            {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
-        <label>Score steps
+        {cat.type !== 'smoke' && <label>Score steps
           <select value={cat.step || 0.25} onChange={(e) => set({ step: Number(e.target.value) })}>
             <option value={0.25}>0.25 (7, 7.25, 7.5, 7.75)</option><option value={0.5}>0.5</option><option value={1}>Whole numbers</option>
           </select>
-        </label>
+        </label>}
+        {cat.type === 'smoke' && <>
+          <label>Points to win <Field className="score-input" type="number" min={1} value={cat.pointsToWin ?? 7} onSave={(v) => set({ pointsToWin: Math.max(1, Number(v) || 7) })} /></label>
+          <label>Time limit (minutes, blank = none) <Field className="score-input" type="number" min={1} placeholder="none" value={cat.timeLimitMin ?? ''} onSave={(v) => set({ timeLimitMin: v ? Number(v) : null })} /></label>
+        </>}
       </div>
 
       {cat.type === 'battle' && (
@@ -182,6 +186,7 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         </div>
       )}
 
+      {cat.type !== 'smoke' && <>
       <h3>{cat.type === 'battle' ? 'Audition criteria' : 'Criteria'}</h3>
       {crits.map((k, i) => (
         <div key={k.id} className="row gap">
@@ -195,6 +200,7 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         <button className="btn small" onClick={() => set({ criteria: [...crits, { id: newId('k_'), name: `Criterion ${crits.length + 1}`, max: 10 }] })}>+ Add criterion</button>
         <span className="muted small">Max per judge: {crits.reduce((a, k) => a + Number(k.max || 0), 0)}</span>
       </div>
+      </>}
 
       <h3>Judges for this category</h3>
       <div className="row wrap gap">
@@ -208,7 +214,7 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         {!judges.length && <span className="muted">Add judges on the left first.</span>}
       </div>
 
-      <h3>Participants <span className="muted small">(in running order)</span></h3>
+      <h3>{cat.type === 'smoke' ? <>Dancers <span className="muted small">(queue order: #1 and #2 battle first; usually 8)</span></> : <>Participants <span className="muted small">(in running order)</span></>}</h3>
       {parts.map((p, i) => (
         <div key={p.id} className="row gap participant-row">
           <div className="order-btns">

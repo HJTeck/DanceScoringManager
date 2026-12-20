@@ -14,8 +14,9 @@ const MODES = [
   ['battlelist', 'Battle: who vs who'],
   ['battle', 'Battle: live matchup'],
   ['bracket', 'Battle: bracket'],
+  ['smoke', '7 to Smoke board'],
 ];
-const NEEDS_CAT = ['stage', 'ranking', 'qualifiers', 'battlelist', 'battle', 'bracket'];
+const NEEDS_CAT = ['stage', 'ranking', 'qualifiers', 'battlelist', 'battle', 'bracket', 'smoke'];
 const BATTLE_MODES = ['qualifiers', 'battlelist', 'battle', 'bracket'];
 
 export function ScreenPreview({ state, event }) {
@@ -55,7 +56,7 @@ export function DisplayControl({ state, eventId, sync }) {
         {NEEDS_CAT.includes(d.mode) && (
           <label>Category
             <Select value={d.categoryId} onChange={(v) => set({ categoryId: v, revealCount: 0 })} placeholder="Choose…"
-              options={cats.filter((c) => !BATTLE_MODES.includes(d.mode) || c.type === 'battle').map((c) => ({ value: c.id, label: c.name }))} />
+              options={cats.filter((c) => (d.mode === 'smoke' ? c.type === 'smoke' : !BATTLE_MODES.includes(d.mode) || c.type === 'battle')).map((c) => ({ value: c.id, label: c.name }))} />
           </label>
         )}
         {d.mode === 'battle' && <p className="muted small">Shows the live battle. Votes appear on screen only when you press "Reveal votes on screen" in Scoring → Run battles.</p>}
