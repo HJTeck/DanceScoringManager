@@ -1,0 +1,159 @@
+// Shared data model: used by the hub (authoritative) and by every device (optimistic local copy).
+// State is changed ONLY by applying operations ("ops"). Each op = { id, type, payload, actor, ts, seq }.
+
+export const COLLECTIONS = ['events', 'judges', 'categories', 'participants'];
+
+export function emptyState() {
+  return { events: {}, judges: {}, categories: {}, participants: {}, scores: {}, submits: {} };
+}
+
+// Random id that works on plain http (crypto.randomUUID needs https).
+export function newId(prefix = '') {
+  const b = new Uint8Array(9);
+  globalThis.crypto.getRandomValues(b);
+  return prefix + Array.from(b, (x) => x.toString(36).padStart(2, '0')).join('').slice(0, 14);
+}
+
+export const scoreKey = (c, j, p, k) => `${c}|${j}|${p}|${k}`;
+export const submitKey = (c, j, p) => `${c}|${j}|${p}`;
+
+// ---------- helpers (immutable updates, so React sees new references) ----------
+const put = (s, coll, id, val) => ({ ...s, [coll]: { ...s[coll], [id]: val } });
+const drop = (s, coll, ids) => {
+  const set = new Set(ids);
+  if (!set.size) return s;
+  const next = {};
+  for (const [k, v] of Object.entries(s[coll])) if (!set.has(k)) next[k] = v;
+  return { ...s, [coll]: next };
+};
+const dropKeysWhere = (s, coll, pred) => drop(s, coll, Object.keys(s[coll]).filter(pred));
+
+function cascadeDelete(s, coll, id) {
+  if (coll === 'events') {
+    for (const c of Object.values(s.categories)) if (c.eventId === id) s = cascadeDelete(s, 'categories', c.id);
+    for (const j of Object.values(s.judges)) if (j.eventId === id) s = cascadeDelete(s, 'judges', j.id);
+    return drop(s, 'events', [id]);
+  }
+  if (coll === 'categories') {
+    s = drop(s, 'participants', Object.values(s.participants).filter((p) => p.categoryId === id).map((p) => p.id));
+    s = dropKeysWhere(s, 'scores', (k) => k.startsWith(id + '|'));
+    s = dropKeysWhere(s, 'submits', (k) => k.startsWith(id + '|'));
+    return drop(s, 'categories', [id]);
+  }
+  if (coll === 'participants') {
+    s = dropKeysWhere(s, 'scores', (k) => k.split('|')[2] === id);
+    s = dropKeysWhere(s, 'submits', (k) => k.split('|')[2] === id);
+    return drop(s, 'participants', [id]);
+  }
+  if (coll === 'judges') {
+    s = dropKeysWhere(s, 'scores', (k) => k.split('|')[1] === id);
+    s = dropKeysWhere(s, 'submits', (k) => k.split('|')[1] === id);
+    for (const c of Object.values(s.categories)) {
+      if (c.judgeIds?.includes(id)) s = put(s, 'categories', c.id, { ...c, judgeIds: c.judgeIds.filter((x) => x !== id) });
+    }
+    return drop(s, 'judges', [id]);
+  }
+  return drop(s, coll, [id]);
+}
+
+// ---------- validation ----------
+// actor = { role: 'admin'|'monitor'|'judge'|'mc'|'display', judgeId? }
+export function validate(s, op, actor) {
+  const { type, payload: p = {} } = op;
+  const isAdmin = actor?.role === 'admin';
+
+  if (type === 'entity.put' || type === 'entity.patch' || type === 'entity.delete') {
+    if (!isAdmin) return 'Only the admin can change setup';
+    if (!COLLECTIONS.includes(p.coll)) return 'Unknown collection';
+    if (!p.id) return 'Missing id';
+    if (type === 'entity.patch' && !s[p.coll][p.id]) return 'Item no longer exists';
+    return null;
+  }
+
+  if (type === 'score.set' || type === 'score.submit') {
+    const cat = s.categories[p.categoryId];
+    if (!cat) return 'Category not found';
+    if (!s.participants[p.participantId] || s.participants[p.participantId].categoryId !== cat.id) return 'Participant not in this category';
+    if (!isAdmin) {
+      if (actor?.role !== 'judge' || actor.judgeId !== p.judgeId) return 'You can only enter your own scores';
+      if (!cat.judgeIds?.includes(p.judgeId)) return 'You are not judging this category';
+      if (cat.locked) return 'Scoring is locked for this category';
+    }
+    if (type === 'score.set') {
+      const crit = cat.criteria?.find((c) => c.id === p.criterionId);
+      if (!crit) return 'Criterion not found';
+      if (p.value !== null) {
+        const v = Number(p.value);
+        const step = cat.step || 0.25;
+        if (!Number.isFinite(v) || v < 0 || v > crit.max) return `Score must be between 0 and ${crit.max}`;
+        if (Math.abs(v / step - Math.round(v / step)) > 1e-9) return `Score must be in steps of ${step}`;
+      }
+    }
+    return null;
+  }
+
+  if (type === 'stage.set') {
+    if (!isAdmin && actor?.role !== 'mc') return 'Only admin or MC can move the running order';
+    if (!s.categories[p.categoryId]) return 'Category not found';
+    return null;
+  }
+
+  if (type === 'display.set') {
+    if (!isAdmin) return 'Only the admin controls the display';
+    if (!s.events[p.eventId]) return 'Event not found';
+    return null;
+  }
+
+  return 'Unknown operation';
+}
+
+// ---------- apply ----------
+export function apply(s, op) {
+  const { type, payload: p = {} } = op;
+  switch (type) {
+    case 'entity.put':
+      return put(s, p.coll, p.id, { ...p.value, id: p.id });
+    case 'entity.patch': {
+      const cur = s[p.coll][p.id];
+      return cur ? put(s, p.coll, p.id, { ...cur, ...p.patch, id: p.id }) : s;
+    }
+    case 'entity.delete':
+      return cascadeDelete(s, p.coll, p.id);
+    case 'score.set': {
+      const k = scoreKey(p.categoryId, p.judgeId, p.participantId, p.criterionId);
+      if (p.value === null || p.value === undefined || p.value === '') return drop(s, 'scores', [k]);
+      return put(s, 'scores', k, Number(p.value));
+    }
+    case 'score.submit': {
+      const k = submitKey(p.categoryId, p.judgeId, p.participantId);
+      return p.submitted ? put(s, 'submits', k, op.ts || Date.now()) : drop(s, 'submits', [k]);
+    }
+    case 'stage.set': {
+      const cat = s.categories[p.categoryId];
+      return put(s, 'categories', cat.id, { ...cat, stage: { currentId: p.currentId ?? null, nextId: p.nextId ?? null } });
+    }
+    case 'display.set': {
+      const ev = s.events[p.eventId];
+      return put(s, 'events', ev.id, { ...ev, display: { ...(ev.display || {}), ...p.patch, updatedAt: op.ts || Date.now() } });
+    }
+    default:
+      return s;
+  }
+}
+
+// ---------- privacy filters (judges must not see other judges' scores) ----------
+export function filterStateFor(s, actor) {
+  if (actor?.role !== 'judge') return s;
+  const mine = (k) => k.split('|')[1] === actor.judgeId;
+  const scores = {};
+  for (const [k, v] of Object.entries(s.scores)) if (mine(k)) scores[k] = v;
+  const submits = {};
+  for (const [k, v] of Object.entries(s.submits)) if (mine(k)) submits[k] = v;
+  return { ...s, scores, submits };
+}
+
+export function opVisibleTo(op, actor) {
+  if (actor?.role !== 'judge') return true;
+  if (op.type === 'score.set' || op.type === 'score.submit') return op.payload.judgeId === actor.judgeId;
+  return true;
+}

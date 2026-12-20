@@ -1,0 +1,216 @@
+import React, { useState } from 'react';
+import { newId } from '../../../shared/model.js';
+import { participantsOf } from '../../../shared/scoring.js';
+import { uploadImage } from '../sync.js';
+import { Avatar, eventCategories, Empty } from '../ui.jsx';
+
+const TYPES = [
+  ['showcase', 'Showcase (judges score criteria)'],
+  ['battle', 'Battle — coming in phase 3'],
+  ['smoke', '7 to Smoke — coming in phase 4'],
+];
+
+// Text field that saves when you leave it (avoids one change per key press).
+function Field({ value, onSave, ...rest }) {
+  const [v, setV] = useState(value ?? '');
+  const [prev, setPrev] = useState(value);
+  if (prev !== value) { setPrev(value); setV(value ?? ''); }
+  return <input {...rest} value={v} onChange={(e) => setV(e.target.value)}
+    onBlur={() => String(v) !== String(value ?? '') && onSave(v)}
+    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
+}
+
+function ImagePick({ token, onDone, label = 'Upload' }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <label className="btn small">
+      {busy ? 'Uploading…' : label}
+      <input type="file" accept="image/*" hidden onChange={async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        setBusy(true);
+        try { onDone(await uploadImage(f, token)); } catch (ex) { alert(ex.message); }
+        setBusy(false);
+        e.target.value = '';
+      }} />
+    </label>
+  );
+}
+
+export default function Setup({ state, eventId, setEventId, sync, catId, setCatId }) {
+  const { dispatch, token } = sync;
+  const ev = state.events[eventId];
+  const patch = (coll, id, p) => dispatch('entity.patch', { coll, id, patch: p });
+  const del = (coll, id, what) => confirm(`Delete ${what}? This also deletes its scores.`) && dispatch('entity.delete', { coll, id });
+
+  function createEvent() {
+    const name = prompt('Event name?');
+    if (!name) return;
+    const id = newId('ev_');
+    dispatch('entity.put', { coll: 'events', id, value: { name, date: new Date().toISOString().slice(0, 10), createdAt: Date.now() } });
+    setEventId(id);
+  }
+
+  if (!ev) {
+    return (
+      <div className="card"><Empty>No event yet.</Empty><button className="btn primary" onClick={createEvent}>+ Create event</button></div>
+    );
+  }
+
+  const judges = Object.values(state.judges).filter((j) => j.eventId === eventId).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const cats = eventCategories(state, eventId);
+  const cat = state.categories[catId];
+
+  return (
+    <div className="setup-grid">
+      <section className="card stack">
+        <div className="row between"><h2>Event</h2><button className="btn small" onClick={createEvent}>+ New event</button></div>
+        <label>Name <Field value={ev.name} onSave={(v) => patch('events', ev.id, { name: v })} /></label>
+        <label>Date <Field type="date" value={ev.date} onSave={(v) => patch('events', ev.id, { date: v })} /></label>
+        <div className="row gap">
+          {ev.logo && <img src={ev.logo} alt="" className="logo-thumb" />}
+          <ImagePick token={token} label={ev.logo ? 'Change logo' : 'Upload logo'} onDone={(url) => patch('events', ev.id, { logo: url })} />
+          {ev.logo && <button className="btn small" onClick={() => patch('events', ev.id, { logo: null })}>Remove</button>}
+        </div>
+        <button className="btn small danger" onClick={() => del('events', ev.id, `the whole event "${ev.name}"`)}>Delete event</button>
+
+        <div className="row between"><h2>Judges</h2>
+          <button className="btn small" onClick={() => {
+            const name = prompt('Judge name?');
+            if (name) dispatch('entity.put', { coll: 'judges', id: newId('j_'), value: { eventId, name, createdAt: Date.now() } });
+          }}>+ Add judge</button>
+        </div>
+        {!judges.length && <Empty>Add your judges, then give each one their QR code from the Devices tab.</Empty>}
+        {judges.map((j) => (
+          <div key={j.id} className="row gap">
+            <Field value={j.name} onSave={(v) => patch('judges', j.id, { name: v })} />
+            <button className="btn small icon" title="Delete" onClick={() => del('judges', j.id, `judge ${j.name}`)}>✕</button>
+          </div>
+        ))}
+
+        <div className="row between"><h2>Categories</h2>
+          <button className="btn small" onClick={() => {
+            const name = prompt('Category name? (e.g. Open Showcase)');
+            if (!name) return;
+            const id = newId('c_');
+            dispatch('entity.put', { coll: 'categories', id, value: {
+              eventId, name, type: 'showcase', step: 0.25, createdAt: Date.now(), judgeIds: judges.map((j) => j.id),
+              criteria: [{ id: newId('k_'), name: 'Choreography', max: 10 }, { id: newId('k_'), name: 'Technique', max: 10 },
+                { id: newId('k_'), name: 'Musicality', max: 10 }, { id: newId('k_'), name: 'Performance', max: 10 }],
+              order: [],
+            } });
+            setCatId(id);
+          }}>+ Add category</button>
+        </div>
+        {cats.map((c) => (
+          <button key={c.id} className={`list-item ${c.id === catId ? 'active' : ''}`} onClick={() => setCatId(c.id)}>
+            <b>{c.name}</b> <span className="muted small">{c.type} · {participantsOf(state, c.id).length} participants</span>
+          </button>
+        ))}
+      </section>
+
+      {cat ? <CategoryEditor key={cat.id} state={state} cat={cat} judges={judges} sync={sync} del={del} patch={patch} /> : <section className="card"><Empty>Select or add a category.</Empty></section>}
+    </div>
+  );
+}
+
+function CategoryEditor({ state, cat, judges, sync, del, patch }) {
+  const { dispatch, token } = sync;
+  const parts = participantsOf(state, cat.id);
+  const [bulk, setBulk] = useState('');
+  const set = (p) => patch('categories', cat.id, p);
+  const crits = cat.criteria || [];
+
+  function addParticipants(lines) {
+    let order = parts.map((p) => p.id);
+    let n = parts.reduce((m, p) => Math.max(m, Number(p.number) || 0), 0);
+    for (const line of lines) {
+      const bits = line.split(/[,\t]/).map((x) => x.trim());
+      if (!bits.join('')) continue;
+      let [num, name, crew] = bits;
+      if (bits.length === 1 || Number.isNaN(Number(num))) { crew = name; name = num; num = ++n; } else n = Math.max(n, Number(num));
+      const id = newId('p_');
+      dispatch('entity.put', { coll: 'participants', id, value: { categoryId: cat.id, number: Number(num), name, crew: crew || '' } });
+      order = [...order, id];
+    }
+    set({ order });
+  }
+
+  function move(i, d) {
+    const order = parts.map((p) => p.id);
+    const j = i + d;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    set({ order });
+  }
+
+  return (
+    <section className="card stack">
+      <div className="row between">
+        <h2>{cat.name}</h2>
+        <button className="btn small danger" onClick={() => del('categories', cat.id, `category "${cat.name}"`)}>Delete category</button>
+      </div>
+      <div className="row wrap gap">
+        <label>Name <Field value={cat.name} onSave={(v) => set({ name: v })} /></label>
+        <label>Format
+          <select value={cat.type} onChange={(e) => set({ type: e.target.value })}>
+            {TYPES.map(([v, l]) => <option key={v} value={v} disabled={v !== 'showcase'}>{l}</option>)}
+          </select>
+        </label>
+        <label>Score steps
+          <select value={cat.step || 0.25} onChange={(e) => set({ step: Number(e.target.value) })}>
+            <option value={0.25}>0.25 (7, 7.25, 7.5, 7.75)</option><option value={0.5}>0.5</option><option value={1}>Whole numbers</option>
+          </select>
+        </label>
+      </div>
+
+      <h3>Criteria</h3>
+      {crits.map((k, i) => (
+        <div key={k.id} className="row gap">
+          <Field value={k.name} onSave={(v) => set({ criteria: crits.map((x) => (x.id === k.id ? { ...x, name: v } : x)) })} />
+          <span className="muted small">max</span>
+          <Field className="score-input" type="number" min={1} value={k.max} onSave={(v) => set({ criteria: crits.map((x) => (x.id === k.id ? { ...x, max: Number(v) || 10 } : x)) })} />
+          <button className="btn small icon" title="Remove" onClick={() => confirm(`Remove criterion "${k.name}"?`) && set({ criteria: crits.filter((x) => x.id !== k.id) })}>✕</button>
+        </div>
+      ))}
+      <div className="row gap">
+        <button className="btn small" onClick={() => set({ criteria: [...crits, { id: newId('k_'), name: `Criterion ${crits.length + 1}`, max: 10 }] })}>+ Add criterion</button>
+        <span className="muted small">Max per judge: {crits.reduce((a, k) => a + Number(k.max || 0), 0)}</span>
+      </div>
+
+      <h3>Judges for this category</h3>
+      <div className="row wrap gap">
+        {judges.map((j) => (
+          <label key={j.id} className="chip">
+            <input type="checkbox" checked={cat.judgeIds?.includes(j.id) || false}
+              onChange={(e) => set({ judgeIds: e.target.checked ? [...(cat.judgeIds || []), j.id] : cat.judgeIds.filter((x) => x !== j.id) })} />
+            {j.name}
+          </label>
+        ))}
+        {!judges.length && <span className="muted">Add judges on the left first.</span>}
+      </div>
+
+      <h3>Participants <span className="muted small">(in running order)</span></h3>
+      {parts.map((p, i) => (
+        <div key={p.id} className="row gap participant-row">
+          <div className="order-btns">
+            <button className="btn tiny" onClick={() => move(i, -1)} disabled={i === 0}>▲</button>
+            <button className="btn tiny" onClick={() => move(i, 1)} disabled={i === parts.length - 1}>▼</button>
+          </div>
+          <span className="muted small order-no">{i + 1}.</span>
+          <Avatar p={p} size={36} />
+          <Field className="num-input" type="number" value={p.number} title="Number" onSave={(v) => patch('participants', p.id, { number: Number(v) })} />
+          <Field value={p.name} placeholder="Name" onSave={(v) => patch('participants', p.id, { name: v })} />
+          <Field value={p.crew} placeholder="Crew / city" onSave={(v) => patch('participants', p.id, { crew: v })} />
+          <ImagePick token={token} label="Photo" onDone={(url) => patch('participants', p.id, { photo: url })} />
+          <button className="btn small icon" title="Delete" onClick={() => del('participants', p.id, p.name)}>✕</button>
+        </div>
+      ))}
+      <textarea rows={4} placeholder={'Add participants, one per line:\nnumber, name, crew   (e.g. "1, Jane Lee, Kuala Lumpur")\nor just the name (numbers are given automatically)'} value={bulk} onChange={(e) => setBulk(e.target.value)} />
+      <div className="row gap">
+        <button className="btn primary" disabled={!bulk.trim()} onClick={() => { addParticipants(bulk.split('\n')); setBulk(''); }}>Add participants</button>
+        <span className="muted small">Tip: paste straight from Excel (columns: number, name, crew).</span>
+      </div>
+    </section>
+  );
+}
