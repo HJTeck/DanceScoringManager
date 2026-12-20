@@ -13,7 +13,6 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const CFG = path.join(DATA, 'cloud.json');
-const isWin = process.platform === 'win32';
 
 const major = Number(process.versions.node.split('.')[0]);
 if (major < 22) {
@@ -22,7 +21,9 @@ if (major < 22) {
   process.exit(1);
 }
 
-const wrangler = (args, opts = {}) => spawnSync(isWin ? 'npx.cmd' : 'npx', ['wrangler', ...args], { cwd: ROOT, encoding: 'utf8', shell: isWin, ...opts });
+// One command string with shell: true (needed for npx on Windows; args here are fixed, never user input).
+const run = (cmd, opts = {}) => spawnSync(cmd, { cwd: ROOT, encoding: 'utf8', shell: true, ...opts });
+const wrangler = (args, opts = {}) => run(`npx wrangler ${args.join(' ')}`, opts);
 
 function step(t) { console.log(`\n▶ ${t}`); }
 
@@ -35,13 +36,13 @@ if (/not authenticated|You are not logged in/i.test(who.stdout + who.stderr)) {
 }
 
 step('Building the app');
-const b = spawnSync(isWin ? 'npx.cmd' : 'npx', ['vite', 'build'], { cwd: ROOT, stdio: 'inherit', shell: isWin });
+const b = run('npx vite build', { stdio: 'inherit' });
 if (b.status !== 0) process.exit(1);
 
 step('Uploading to Cloudflare');
 const out = await new Promise((resolve) => {
   // stdout is echoed live (wrangler may ask you to pick a workers.dev name the first time).
-  const p = spawn(isWin ? 'npx.cmd' : 'npx', ['wrangler', 'deploy'], { cwd: ROOT, stdio: ['inherit', 'pipe', 'inherit'], shell: isWin });
+  const p = spawn('npx wrangler deploy', { cwd: ROOT, stdio: ['inherit', 'pipe', 'inherit'], shell: true });
   let text = '';
   p.stdout.on('data', (d) => { process.stdout.write(d); text += d; });
   p.on('close', (code) => resolve({ code, text }));
