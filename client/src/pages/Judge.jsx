@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useSync } from '../sync.js';
-import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge } from '../../../shared/scoring.js';
+import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge, judgesForParticipant } from '../../../shared/scoring.js';
+import { deriveBracket, voteKey, canVote } from '../../../shared/battle.js';
 import { TopBar, Tabs, Toasts, Loading, useStored, Who, Avatar, fmt, Empty } from '../ui.jsx';
 
 function CriterionInput({ crit, value, step, disabled, onCommit }) {
@@ -42,7 +43,7 @@ export default function JudgePage({ token }) {
   const me = state.judges[actor.judgeId];
   if (!me) return <div className="center-page"><div className="card narrow">You have been removed as a judge. Ask the admin.</div></div>;
 
-  const cats = Object.values(state.categories).filter((c) => c.judgeIds?.includes(me.id) && c.type === 'showcase')
+  const cats = Object.values(state.categories).filter((c) => c.judgeIds?.includes(me.id) && (c.type === 'showcase' || c.type === 'battle'))
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   const cat = state.categories[catId] && cats.find((c) => c.id === catId) ? state.categories[catId] : cats[0];
 
@@ -56,10 +57,12 @@ export default function JudgePage({ token }) {
       )}
       {!cat ? <main className="content"><Empty>You are not assigned to any category yet. Please wait for the admin.</Empty></main> : (
         <>
-          <Tabs value={tab} onChange={setTab} tabs={[['score', 'Score'], ['ranking', 'My ranking']]} />
+          <Tabs value={cat.type !== 'battle' && tab === 'battle' ? 'score' : tab} onChange={setTab}
+            tabs={cat.type === 'battle' ? [['battle', cat.live ? 'Battle 🔴' : 'Battle'], ['score', 'Audition'], ['ranking', 'My audition ranking']] : [['score', 'Score'], ['ranking', 'My ranking']]} />
           <main className="content">
-            {tab === 'score' ? <ScoreSheet state={state} cat={cat} me={me} pid={pid} setPid={setPid} dispatch={dispatch} />
-              : <MyRanking state={state} cat={cat} me={me} />}
+            {cat.type === 'battle' && tab === 'battle' ? <VotePanel state={state} cat={cat} me={me} dispatch={dispatch} />
+              : tab === 'ranking' ? <MyRanking state={state} cat={cat} me={me} />
+              : <ScoreSheet state={state} cat={cat} me={me} pid={pid} setPid={setPid} dispatch={dispatch} />}
           </main>
         </>
       )}
@@ -69,8 +72,8 @@ export default function JudgePage({ token }) {
 }
 
 function ScoreSheet({ state, cat, me, pid, setPid, dispatch }) {
-  const parts = participantsOf(state, cat.id);
-  if (!parts.length) return <Empty>No participants yet.</Empty>;
+  const parts = participantsOf(state, cat.id).filter((p) => judgesForParticipant(cat, p).includes(me.id));
+  if (!parts.length) return <Empty>No dancers assigned to you yet.</Empty>;
   if (!cat.criteria?.length) return <Empty>The admin has not set the criteria yet.</Empty>;
   const sheets = Object.fromEntries(parts.map((p) => [p.id, judgeSheet(state, cat, me.id, p.id)]));
   const onStage = cat.stage?.currentId;
@@ -133,7 +136,7 @@ function ScoreSheet({ state, cat, me, pid, setPid, dispatch }) {
 }
 
 function MyRanking({ state, cat, me }) {
-  const rows = showcaseRanking(state, cat.id, { onlyJudgeId: me.id });
+  const rows = showcaseRanking(state, cat.id, { onlyJudgeId: me.id }).filter((r) => judgesForParticipant(cat, r.participant).includes(me.id));
   return (
     <div className="card">
       <p className="muted small">Based on your own scores only. Other judges' scores are private.</p>
@@ -153,6 +156,40 @@ function MyRanking({ state, cat, me }) {
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function VotePanel({ state, cat, me, dispatch }) {
+  const live = cat.live;
+  const br = deriveBracket(cat);
+  const m = live && br.matches[live.matchId];
+  if (!m) return <Empty>No battle is live right now. This screen updates automatically when the admin starts the next battle.</Empty>;
+  const attempt = live.attempt || 0;
+  const mine = state.votes?.[voteKey(cat.id, m.id, attempt, me.id)];
+  const open = canVote(cat, m.id, attempt);
+  const round = br.rounds[m.round];
+  const vote = (choice) => dispatch('battle.vote', { categoryId: cat.id, matchId: m.id, attempt, judgeId: me.id, choice });
+  const A = state.participants[m.a];
+  const B = state.participants[m.b];
+  return (
+    <div className="vote-panel">
+      <div className="row between">
+        <b>{round.name} · Battle {m.index + 1}</b>
+        <span className={`badge ${attempt ? 'warn' : 'live'}`}>{attempt ? 'EXTENSION ROUND' : 'MAIN ROUND'}</span>
+      </div>
+      {m.winner ? <div className="banner locked">Result: {state.participants[m.winner]?.name} wins</div>
+        : !open ? <div className="banner locked">Voting is closed</div> : null}
+      <div className="vote-buttons">
+        <button className={`vote-btn ${mine === m.a ? 'chosen' : ''}`} disabled={!open} onClick={() => vote(m.a)}>
+          <Avatar p={A} size={84} /><span className="num">#{A?.number}</span><span className="vote-name">{A?.name}</span>
+        </button>
+        <button className={`vote-btn tie ${mine === 'tie' ? 'chosen' : ''}`} disabled={!open} onClick={() => vote('tie')}>TIE</button>
+        <button className={`vote-btn ${mine === m.b ? 'chosen' : ''}`} disabled={!open} onClick={() => vote(m.b)}>
+          <Avatar p={B} size={84} /><span className="num">#{B?.number}</span><span className="vote-name">{B?.name}</span>
+        </button>
+      </div>
+      <div className="muted center-text">{mine === undefined ? 'Tap your choice. You can change it until voting closes.' : `Your vote: ${mine === 'tie' ? 'TIE' : state.participants[mine]?.name} ✓`}</div>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { useSync } from '../sync.js';
 import { TopBar, Tabs, Toasts, Loading, useStored, Select, Empty } from '../ui.jsx';
 import { ScoringGrid, Results } from '../views/Showcase.jsx';
+import { BattleScoring, BattleResults } from '../views/Battle.jsx';
 import { ScreenPreview } from './AdminExtras.jsx';
 import { useEventAndCategory, CategoryBar } from './Admin.jsx';
 
@@ -23,8 +24,8 @@ export default function MonitorPage({ token }) {
       <main className="content">
         {tab !== 'screen' && <CategoryBar {...sel} />}
         {tab !== 'screen' && !sel.catId && <Empty>No categories yet.</Empty>}
-        {tab === 'scoring' && sel.catId && <ScoringGrid state={state} catId={sel.catId} canEdit={false} dispatch={noop} />}
-        {tab === 'results' && sel.catId && <Results state={state} catId={sel.catId} canEdit={false} dispatch={noop} />}
+        {tab === 'scoring' && sel.catId && (state.categories[sel.catId]?.type === 'battle' ? <BattleScoring state={state} catId={sel.catId} canEdit={false} dispatch={noop} /> : <ScoringGrid state={state} catId={sel.catId} canEdit={false} dispatch={noop} />)}
+        {tab === 'results' && sel.catId && (state.categories[sel.catId]?.type === 'battle' ? <BattleResults state={state} catId={sel.catId} canEdit={false} dispatch={noop} /> : <Results state={state} catId={sel.catId} canEdit={false} dispatch={noop} />)}
         {tab === 'screen' && state.events[sel.eventId] && <div className="card"><ScreenPreview state={state} event={state.events[sel.eventId]} /></div>}
       </main>
       <Toasts notices={sync.notices} />

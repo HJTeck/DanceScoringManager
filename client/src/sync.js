@@ -16,6 +16,7 @@ function db() {
 }
 async function idbGet(key) {
   try {
+    if (!window.indexedDB) return undefined;
     const d = await db();
     return await new Promise((res) => {
       const q = d.transaction('kv').objectStore('kv').get(key);
@@ -52,15 +53,22 @@ class SyncClient {
   }
 
   async init() {
-    const saved = await idbGet('sync:' + this.token);
-    if (saved && !this.confirmed) {
-      this.confirmed = saved.confirmed;
-      this.outbox = saved.outbox || [];
-      this.actor = saved.actor;
-      this.recompute();
-    }
+    // Connect straight away; the local copy only matters if the hub is not reachable.
+    this.outboxLoaded = false;
     this.connect();
     window.addEventListener('online', () => this.ws?.readyState !== 1 && this.connect());
+    const saved = await Promise.race([idbGet('sync:' + this.token), new Promise((r) => setTimeout(r, 3000))]);
+    if (saved) {
+      // Keep unsent changes from last time (e.g. the tablet was reloaded while offline).
+      const known = new Set(this.outbox.map((o) => o.id));
+      const restored = (saved.outbox || []).filter((o) => !known.has(o.id));
+      this.outbox = [...restored, ...this.outbox];
+      if (!this.confirmed) { this.confirmed = saved.confirmed; this.actor = saved.actor; }
+      if (restored.length) this.send(restored);
+      this.recompute();
+    }
+    this.outboxLoaded = true;
+    this.recompute();
   }
 
   connect() {
@@ -128,6 +136,7 @@ class SyncClient {
   recompute() {
     this.view = this.confirmed ? this.outbox.reduce((s, op) => { try { return apply(s, op); } catch { return s; } }, this.confirmed) : null;
     this.emit();
+    if (!this.outboxLoaded) return; // never overwrite saved unsent changes before reading them
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => idbSet('sync:' + this.token, { confirmed: this.confirmed, outbox: this.outbox, actor: this.actor }), 300);
   }

@@ -42,15 +42,23 @@ export function judgeSheet(s, cat, judgeId, participantId) {
   };
 }
 
+export const isAssignedAudition = (cat) => cat?.type === 'battle' && cat.auditionMode === 'assigned';
+
+// Which judges score this participant: everyone on the panel, or only the assigned judge.
+export function judgesForParticipant(cat, p) {
+  if (isAssignedAudition(cat)) return p.auditionJudgeId && cat.judgeIds?.includes(p.auditionJudgeId) ? [p.auditionJudgeId] : [];
+  return cat.judgeIds || [];
+}
+
 export const maxTotalPerJudge = (cat) => (cat.criteria || []).reduce((a, c) => a + Number(c.max || 0), 0);
 
 // Showcase ranking. opts.onlyJudgeId -> ranking based on that judge's scores only (judge view).
 export function showcaseRanking(s, categoryId, opts = {}) {
   const cat = s.categories[categoryId];
   if (!cat) return [];
-  const judges = opts.onlyJudgeId ? [opts.onlyJudgeId] : cat.judgeIds || [];
   const tiebreak = cat.tiebreak || {};
   const rows = participantsOf(s, categoryId).map((p) => {
+    const judges = opts.onlyJudgeId ? [opts.onlyJudgeId] : judgesForParticipant(cat, p);
     const perJudge = {};
     let total = 0;
     let complete = judges.length > 0;
@@ -60,7 +68,7 @@ export function showcaseRanking(s, categoryId, opts = {}) {
       total += sh.total;
       if (!sh.complete) complete = false;
     }
-    return { participant: p, perJudge, total: round2(total), complete };
+    return { participant: p, perJudge, total: round2(total), complete, group: isAssignedAudition(cat) ? p.auditionJudgeId || null : null };
   });
 
   rows.sort((a, b) => b.total - a.total || (tiebreak[a.participant.id] ?? 999) - (tiebreak[b.participant.id] ?? 999));
@@ -90,7 +98,9 @@ export function scoringChecks(s, categoryId, outlierShare = 0.2) {
   let outliers = 0;
   let total = 0;
   for (const p of participantsOf(s, categoryId)) {
-    const sheets = judges.map((j) => [j, judgeSheet(s, cat, j, p.id)]);
+    const mine = judgesForParticipant(cat, p);
+    const sheets = judges.filter((j) => mine.includes(j)).map((j) => [j, judgeSheet(s, cat, j, p.id)]);
+    for (const j of judges) if (!mine.includes(j)) cells[`${j}|${p.id}`] = { status: 'na', total: 0, values: {}, started: false };
     for (const [j, sh] of sheets) {
       total++;
       let status = sh.complete ? (sh.submitted ? 'done' : 'unsent') : sh.started ? 'partial' : 'empty';

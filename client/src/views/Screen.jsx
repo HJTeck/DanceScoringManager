@@ -2,6 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { showcaseRanking, participantsOf } from '../../../shared/scoring.js';
 import { fmt } from '../ui.jsx';
+import { deriveBracket, tally, nextMatch } from '../../../shared/battle.js';
+import { BracketTree } from './Battle.jsx';
 
 function Photo({ p, className = '' }) {
   return p?.photo
@@ -73,6 +75,79 @@ function Stage({ state, cat }) {
   );
 }
 
+function LiveBattle({ state, cat }) {
+  const br = deriveBracket(cat);
+  const m = (cat.live && br.matches[cat.live.matchId]) || nextMatch(br);
+  if (!m) return <div className="scr-center scr-muted">{br.champion ? `Champion: ${state.participants[br.champion]?.name}` : 'Battles starting soon'}</div>;
+  const attempt = cat.live?.matchId === m.id ? cat.live.attempt || 0 : 0;
+  const revealed = cat.live?.matchId === m.id && cat.live.revealed;
+  const t = tally(state, cat, m, attempt);
+  const A = state.participants[m.a];
+  const B = state.participants[m.b];
+  const side = (p, id, count) => (
+    <div className={`scr-side ${m.winner && m.winner === id ? 'scr-win' : m.winner ? 'scr-lose' : ''}`}>
+      <Photo p={p} className="big" />
+      <div className="scr-big-name">{p?.name}</div>
+      <div className="scr-sub">#{p?.number}{p?.crew ? ` · ${p.crew}` : ''}</div>
+      {revealed && <div className="scr-votes">{count}</div>}
+    </div>
+  );
+  return (
+    <div className="scr-stage">
+      <div className="scr-heading">{cat.name} · {br.rounds[m.round].name}{attempt ? ' · EXTENSION' : ''}</div>
+      <div className="scr-battle fade-in" key={m.id + attempt}>
+        {side(A, m.a, t.a)}
+        <div className="scr-vs">VS{revealed && t.tie > 0 && <div className="scr-sub">tie {t.tie}</div>}</div>
+        {side(B, m.b, t.b)}
+      </div>
+      {m.winner && revealed && <div className="scr-next scr-winner">{state.participants[m.winner]?.name} ADVANCES</div>}
+    </div>
+  );
+}
+
+function BattleListScreen({ state, cat }) {
+  const br = deriveBracket(cat);
+  const cur = (cat.live && br.matches[cat.live.matchId]) || nextMatch(br);
+  const round = br.rounds[cur ? cur.round : br.rounds.length - 1];
+  if (!round) return <div className="scr-center scr-muted">No bracket yet</div>;
+  const nm = (id) => (id ? state.participants[id]?.name : 'TBD');
+  return (
+    <div className="scr-ranking">
+      <div className="scr-heading">{cat.name} · {round.name}</div>
+      <div className={`scr-rows ${round.matches.length > 8 ? 'cols-2' : 'cols-1'}`} style={{ gridTemplateRows: `repeat(${Math.max(round.matches.length > 8 ? Math.ceil(round.matches.length / 2) : round.matches.length, 4)}, 1fr)` }}>
+        {round.matches.map((m) => (
+          <div key={m.id} className={`scr-row shown ${cur?.id === m.id ? 'winner' : ''}`}>
+            <div className="scr-rank">{m.index + 1}</div>
+            <div className={`scr-name right ${m.winner && m.winner !== m.a ? 'scr-muted' : ''}`}>{nm(m.a)}</div>
+            <div className="scr-sub">VS</div>
+            <div className={`scr-name ${m.winner && m.winner !== m.b ? 'scr-muted' : ''}`}>{nm(m.b)}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Qualifiers({ state, cat }) {
+  const seeds = cat.bracket?.seeds || [];
+  if (!seeds.length) return <div className="scr-center scr-muted">Qualifiers coming soon</div>;
+  const cols = seeds.length > 8 ? (seeds.length > 16 ? 4 : 2) : 1;
+  return (
+    <div className="scr-ranking">
+      <div className="scr-heading">{cat.name} · Top {seeds.length} Qualifiers</div>
+      <div className="scr-rows" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${Math.max(Math.ceil(seeds.length / cols), 4)}, 1fr)`, gridAutoFlow: 'column' }}>
+        {seeds.map((id, i) => (
+          <div key={id} className="scr-row shown pop" style={{ animationDelay: `${i * 0.06}s` }}>
+            <div className="scr-rank">{i + 1}</div>
+            <Photo p={state.participants[id]} className="small" />
+            <div className="scr-name">{state.participants[id]?.name}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Screen({ state, event }) {
   if (!event) return <div className="screen"><div className="scr-center scr-muted">Waiting for the admin…</div></div>;
   const d = event.display || {};
@@ -82,6 +157,10 @@ export default function Screen({ state, event }) {
   if (mode === 'slides') body = <Slides slides={d.slides || []} seconds={d.slideSeconds} />;
   else if (mode === 'ranking' && cat) body = <Ranking state={state} cat={cat} d={d} />;
   else if (mode === 'stage' && cat) body = <Stage state={state} cat={cat} />;
+  else if (mode === 'battle' && cat) body = <LiveBattle state={state} cat={cat} />;
+  else if (mode === 'bracket' && cat) body = <div className="scr-ranking"><div className="scr-heading">{cat.name} · Bracket</div><div className="scr-bracket"><BracketTree state={state} cat={cat} big /></div></div>;
+  else if (mode === 'battlelist' && cat) body = <BattleListScreen state={state} cat={cat} />;
+  else if (mode === 'qualifiers' && cat) body = <Qualifiers state={state} cat={cat} />;
   else if (mode === 'message') body = <div className="scr-center scr-message">{d.message}</div>;
   else body = (
     <div className="scr-center scr-logo">

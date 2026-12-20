@@ -73,6 +73,20 @@ const r3 = await mon.send('entity.patch', { coll: 'events', id: eventId, patch: 
 console.log('Monitor trying to edit         ->', r3.error ? 'REJECTED ✓' : 'ACCEPTED ✗');
 mon.ws.close();
 
+// ---- Battle category: 12 dancers, audition scored by the whole panel ----
+const battleCrit = [{ id: newId('k_'), name: 'Overall', max: 10 }];
+const battleId = await put('categories', { eventId, name: '1v1 Breaking', type: 'battle', auditionMode: 'panel', step: 0.25, judgeIds: judges, criteria: battleCrit, order: [] });
+const bboys = ['B-Boy Zed', 'B-Girl Luna', 'Kid Rock-It', 'Spin Doctor', 'Flare Max', 'Toprock Tina', 'Freeze Frame', 'Windmill Wu', 'Power Pete', 'Style Sam', 'Footwork Fay', 'Head Hunter'];
+const battleParts = [];
+for (const [i, name] of bboys.entries()) battleParts.push(await put('participants', { categoryId: battleId, number: 100 + i + 1, name, crew: '' }));
+await admin.send('entity.patch', { coll: 'categories', id: battleId, patch: { order: battleParts } });
+for (const [ji, jid] of judges.entries()) {
+  for (const [pi, pid] of battleParts.entries()) {
+    await admin.send('score.set', { categoryId: battleId, judgeId: jid, participantId: pid, criterionId: battleCrit[0].id, value: 5 + ((pi * 5 + ji * 2) % 20) * 0.25 });
+    await admin.send('score.submit', { categoryId: battleId, judgeId: jid, participantId: pid, submitted: true });
+  }
+}
+
 await admin.send('stage.set', { categoryId: catId, currentId: parts[2], nextId: parts[3] });
 await admin.send('display.set', { eventId, patch: { mode: 'ranking', categoryId: catId, revealCount: 3 } });
 admin.ws.close();

@@ -10,7 +10,13 @@ const MODES = [
   ['stage', 'Now performing'],
   ['ranking', 'Ranking (reveal)'],
   ['message', 'Custom message'],
+  ['qualifiers', 'Battle: qualifiers'],
+  ['battlelist', 'Battle: who vs who'],
+  ['battle', 'Battle: live matchup'],
+  ['bracket', 'Battle: bracket'],
 ];
+const NEEDS_CAT = ['stage', 'ranking', 'qualifiers', 'battlelist', 'battle', 'bracket'];
+const BATTLE_MODES = ['qualifiers', 'battlelist', 'battle', 'bracket'];
 
 export function ScreenPreview({ state, event }) {
   return (
@@ -46,12 +52,13 @@ export function DisplayControl({ state, eventId, sync }) {
           ))}
         </div>
 
-        {(d.mode === 'stage' || d.mode === 'ranking') && (
+        {NEEDS_CAT.includes(d.mode) && (
           <label>Category
             <Select value={d.categoryId} onChange={(v) => set({ categoryId: v, revealCount: 0 })} placeholder="Choose…"
-              options={cats.map((c) => ({ value: c.id, label: c.name }))} />
+              options={cats.filter((c) => !BATTLE_MODES.includes(d.mode) || c.type === 'battle').map((c) => ({ value: c.id, label: c.name }))} />
           </label>
         )}
+        {d.mode === 'battle' && <p className="muted small">Shows the live battle. Votes appear on screen only when you press "Reveal votes on screen" in Scoring → Run battles.</p>}
 
         {d.mode === 'ranking' && cat && (
           <div className="stack reveal-box">

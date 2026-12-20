@@ -6,7 +6,7 @@ import { Avatar, eventCategories, Empty } from '../ui.jsx';
 
 const TYPES = [
   ['showcase', 'Showcase (judges score criteria)'],
-  ['battle', 'Battle — coming in phase 3'],
+  ['battle', 'Battle (audition → Top N bracket)'],
   ['smoke', '7 to Smoke — coming in phase 4'],
 ];
 
@@ -154,7 +154,7 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         <label>Name <Field value={cat.name} onSave={(v) => set({ name: v })} /></label>
         <label>Format
           <select value={cat.type} onChange={(e) => set({ type: e.target.value })}>
-            {TYPES.map(([v, l]) => <option key={v} value={v} disabled={v !== 'showcase'}>{l}</option>)}
+            {TYPES.map(([v, l]) => <option key={v} value={v} disabled={v === 'smoke'}>{l}</option>)}
           </select>
         </label>
         <label>Score steps
@@ -164,7 +164,25 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         </label>
       </div>
 
-      <h3>Criteria</h3>
+      {cat.type === 'battle' && (
+        <div className="row wrap gap">
+          <label>Audition judged by
+            <select value={cat.auditionMode || 'panel'} onChange={(e) => set({ auditionMode: e.target.value })}>
+              <option value="panel">Whole panel scores every dancer</option>
+              <option value="assigned">Each dancer scored by one assigned judge</option>
+            </select>
+          </label>
+          {cat.auditionMode === 'assigned' && (
+            <button className="btn small" onClick={() => {
+              const js = (cat.judgeIds || []);
+              if (!js.length) return alert('Tick the judges for this category first.');
+              parts.forEach((p, i) => patch('participants', p.id, { auditionJudgeId: js[i % js.length] }));
+            }}>Assign dancers to judges evenly</button>
+          )}
+        </div>
+      )}
+
+      <h3>{cat.type === 'battle' ? 'Audition criteria' : 'Criteria'}</h3>
       {crits.map((k, i) => (
         <div key={k.id} className="row gap">
           <Field value={k.name} onSave={(v) => set({ criteria: crits.map((x) => (x.id === k.id ? { ...x, name: v } : x)) })} />
@@ -202,6 +220,12 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
           <Field className="num-input" type="number" value={p.number} title="Number" onSave={(v) => patch('participants', p.id, { number: Number(v) })} />
           <Field value={p.name} placeholder="Name" onSave={(v) => patch('participants', p.id, { name: v })} />
           <Field value={p.crew} placeholder="Crew / city" onSave={(v) => patch('participants', p.id, { crew: v })} />
+          {cat.type === 'battle' && cat.auditionMode === 'assigned' && (
+            <select value={p.auditionJudgeId || ''} title="Audition judge" onChange={(e) => patch('participants', p.id, { auditionJudgeId: e.target.value || null })}>
+              <option value="">No judge</option>
+              {(cat.judgeIds || []).map((id) => <option key={id} value={id}>{state.judges[id]?.name}</option>)}
+            </select>
+          )}
           <ImagePick token={token} label="Photo" onDone={(url) => patch('participants', p.id, { photo: url })} />
           <button className="btn small icon" title="Delete" onClick={() => del('participants', p.id, p.name)}>✕</button>
         </div>

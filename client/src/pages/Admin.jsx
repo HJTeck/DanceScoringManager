@@ -3,6 +3,7 @@ import { useSync } from '../sync.js';
 import { TopBar, Tabs, Toasts, Loading, useStored, Select, sortedEvents, eventCategories, Empty } from '../ui.jsx';
 import Setup from './Setup.jsx';
 import { ScoringGrid, Results } from '../views/Showcase.jsx';
+import { BattleScoring, BattleResults } from '../views/Battle.jsx';
 import { DisplayControl, Devices, History } from './AdminExtras.jsx';
 
 export function useEventAndCategory(state, prefix) {
@@ -48,8 +49,8 @@ export default function AdminPage({ token }) {
         {needsCat && <CategoryBar {...sel} />}
         {needsCat && !sel.catId && <Empty>No categories yet — add one in Setup.</Empty>}
         {tab === 'setup' && <Setup state={state} sync={sync} {...sel} />}
-        {tab === 'scoring' && sel.catId && <ScoringGrid state={state} catId={sel.catId} canEdit dispatch={sync.dispatch} />}
-        {tab === 'results' && sel.catId && <Results state={state} catId={sel.catId} canEdit dispatch={sync.dispatch} />}
+        {tab === 'scoring' && sel.catId && (state.categories[sel.catId]?.type === 'battle' ? <BattleScoring state={state} catId={sel.catId} canEdit dispatch={sync.dispatch} /> : <ScoringGrid state={state} catId={sel.catId} canEdit dispatch={sync.dispatch} />)}
+        {tab === 'results' && sel.catId && (state.categories[sel.catId]?.type === 'battle' ? <BattleResults state={state} catId={sel.catId} canEdit dispatch={sync.dispatch} /> : <Results state={state} catId={sel.catId} canEdit dispatch={sync.dispatch} />)}
         {tab === 'display' && <DisplayControl state={state} eventId={sel.eventId} sync={sync} />}
         {tab === 'devices' && <Devices token={token} />}
         {tab === 'history' && <History token={token} state={state} />}

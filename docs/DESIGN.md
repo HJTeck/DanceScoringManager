@@ -62,9 +62,9 @@ battle matchup, bracket, 7-to-smoke board. Default dark theme; organiser backdro
 Participant photos shown when available.
 
 ## Build phases
-1. Hub, sync engine, roles, QR join  ← started
-2. Showcase: setup, judging, admin grid with checks, ranking, reveal, export
-3. Battle: audition, bracket, voting, export
+1. Hub, sync engine, roles, QR join  ✓
+2. Showcase: setup, judging, admin grid with checks, ranking, reveal, export  ✓
+3. Battle: audition, bracket, voting, export  ✓
 4. 7 to Smoke with timer
 5. Cloud mirror: public results link, remote monitoring, past events
 6. Multi-organisation, branding, polish

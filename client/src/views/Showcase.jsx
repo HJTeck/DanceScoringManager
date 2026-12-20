@@ -57,6 +57,7 @@ export function ScoringGrid({ state, catId, canEdit, dispatch }) {
                     const c = chk.cells[`${j.id}|${p.id}`];
                     total += c.total;
                     return (
+                      c.status === 'na' ? <td key={j.id} className="cell cell-na">·</td> :
                       <td key={j.id} className={`cell cell-${c.status} ${c.outlier ? 'cell-outlier' : ''} ${canEdit ? 'clickable' : ''}`}
                         onClick={() => canEdit && setEditing({ judgeId: j.id, participantId: p.id })}
                         title={(cat.criteria || []).map((k) => `${k.name}: ${fmt(c.values[k.id])}`).join('\n')}>
@@ -138,7 +139,7 @@ export function Results({ state, catId, canEdit, dispatch }) {
   function exportSummary() {
     const head = ['Rank', 'No.', 'Name', 'Crew', ...judges.map((j) => j.name), 'Total', 'Note'];
     const body = rows.map((r) => [r.rank, r.participant.number, r.participant.name, r.participant.crew || '',
-      ...judges.map((j) => fmt(r.perJudge[j.id].total)), fmt(r.total), [r.tie && 'TIE', !r.complete && 'incomplete'].filter(Boolean).join(' ')]);
+      ...judges.map((j) => (r.perJudge[j.id] ? fmt(r.perJudge[j.id].total) : '')), fmt(r.total), [r.tie && 'TIE', !r.complete && 'incomplete'].filter(Boolean).join(' ')]);
     downloadFile(`${baseName} - ranking.csv`, csv([head, ...body]));
   }
   function exportDetail() {
@@ -146,6 +147,7 @@ export function Results({ state, catId, canEdit, dispatch }) {
     const body = [];
     for (const r of rows) for (const j of judges) {
       const sh = r.perJudge[j.id];
+      if (!sh) continue;
       body.push([r.rank, r.participant.number, r.participant.name, r.participant.crew || '', j.name, ...cat.criteria.map((k) => fmt(sh.values[k.id])), fmt(sh.total)]);
     }
     downloadFile(`${baseName} - detailed scores.csv`, csv([head, ...body]));
@@ -177,7 +179,11 @@ export function Results({ state, catId, canEdit, dispatch }) {
               <tr key={r.participant.id} className={r.tie ? 'tie' : ''}>
                 <td className="rank">{r.rank}{r.tie && <span className="badge warn">TIE</span>}</td>
                 <td className="left"><Who p={r.participant} size={32} /></td>
-                {judges.map((j) => <td key={j.id} className={r.perJudge[j.id].complete ? '' : 'muted'}>{r.perJudge[j.id].started ? fmt(r.perJudge[j.id].total) : '–'}</td>)}
+                {judges.map((j) => {
+                  const sh = r.perJudge[j.id];
+                  if (!sh) return <td key={j.id} className="muted">·</td>;
+                  return <td key={j.id} className={sh.complete ? '' : 'muted'}>{sh.started ? fmt(sh.total) : '–'}</td>;
+                })}
                 <td className="total">{fmt(r.total)}</td>
                 {canEdit && (
                   <td className="no-print">
