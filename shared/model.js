@@ -232,7 +232,28 @@ export function apply(s, op) {
 }
 
 // ---------- privacy filters (judges must not see other judges' scores) ----------
+// Public results page: only categories the admin published. 'lineup' = dancers, running order,
+// battle pairings and winners; 'results' adds scores (totals, rankings). Judges' votes never leave.
+export const PUBLIC_LEVELS = ['off', 'lineup', 'results'];
+export function publicState(s) {
+  const out = emptyState();
+  for (const c of Object.values(s.categories)) {
+    if (c.public !== 'lineup' && c.public !== 'results') continue;
+    const ev = s.events[c.eventId];
+    if (!ev) continue;
+    out.categories[c.id] = { ...c, tiebreak: c.public === 'results' ? c.tiebreak : undefined };
+    out.events[ev.id] ||= { id: ev.id, name: ev.name, date: ev.date, createdAt: ev.createdAt };
+    for (const p of Object.values(s.participants)) if (p.categoryId === c.id) out.participants[p.id] = p;
+    for (const id of c.judgeIds || []) if (s.judges[id]) out.judges[id] = { id, name: s.judges[id].name, eventId: s.judges[id].eventId };
+    if (c.public === 'results') {
+      for (const [k, v] of Object.entries(s.scores)) if (k.startsWith(c.id + '|')) out.scores[k] = v;
+    }
+  }
+  return out;
+}
+
 export function filterStateFor(s, actor) {
+  if (actor?.role === 'public') return publicState(s);
   if (actor?.role !== 'judge') return s;
   const mine = (k) => k.split('|')[1] === actor.judgeId;
   const scores = {};
@@ -245,6 +266,7 @@ export function filterStateFor(s, actor) {
 }
 
 export function opVisibleTo(op, actor) {
+  if (actor?.role === 'public') return false; // public pages get fresh snapshots instead of ops
   if (actor?.role !== 'judge') return true;
   if (op.type === 'score.set' || op.type === 'score.submit' || op.type === 'battle.vote') return op.payload.judgeId === actor.judgeId;
   return true;

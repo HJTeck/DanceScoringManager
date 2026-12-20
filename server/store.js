@@ -13,6 +13,8 @@ export class Store {
     this.state = emptyState();
     this.seq = 0;
     this.seen = new Set();
+    this.log = []; // every op in order, for the cloud copy
+    this.listeners = new Set();
     this.load();
   }
 
@@ -26,6 +28,7 @@ export class Store {
           this.state = apply(this.state, op);
           this.seq = Math.max(this.seq, op.seq);
           this.seen.add(op.id);
+          this.log.push(op);
         } catch {
           // A half-written last line after a power cut is skipped, never fatal.
         }
@@ -61,6 +64,8 @@ export class Store {
     fs.appendFileSync(this.logFile, JSON.stringify(op) + '\n');
     this.state = apply(this.state, op);
     this.seen.add(op.id);
+    this.log.push(op);
+    for (const l of this.listeners) l(op);
     return { op };
   }
 
@@ -87,6 +92,13 @@ export class Store {
     if (!v) return null;
     if (v.role === 'judge' && !this.state.judges[v.judgeId]) return null;
     return { role: v.role, judgeId: v.judgeId };
+  }
+
+  opsAfter(seq) {
+    // log is in seq order; find the first op after `seq`
+    let lo = 0, hi = this.log.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (this.log[mid].seq <= seq) lo = mid + 1; else hi = mid; }
+    return this.log.slice(lo);
   }
 
   history(limit = 300) {

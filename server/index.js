@@ -9,12 +9,14 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { Store } from './store.js';
+import { CloudLink } from './cloud.js';
 import { filterStateFor, opVisibleTo, newId } from '../shared/model.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8080);
 const DATA = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const store = new Store(DATA);
+const cloud = new CloudLink(store, DATA);
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
@@ -27,8 +29,12 @@ function lanAddresses() {
   return out;
 }
 
-const auth = (req) => store.actorFor(req.get('x-token') || req.query.token || '');
+// 'public' is the open results page: anyone may watch, nobody may change anything.
+const actorFor = (token) => (token === 'public' ? { role: 'public' } : store.actorFor(token));
+const auth = (req) => actorFor(req.get('x-token') || req.query.token || '');
 const adminOnly = (req, res, next) => (auth(req)?.role === 'admin' ? next() : res.status(403).json({ error: 'Admin only' }));
+
+app.get('/api/info', (req, res) => res.json({ mode: 'hub' }));
 
 app.post('/api/login', (req, res) => {
   if (String(req.body?.pin || '') !== String(store.secrets.adminPin)) return res.status(401).json({ error: 'Wrong PIN' });
@@ -61,8 +67,31 @@ app.post('/api/links/reset', adminOnly, (req, res) => {
   const { role, judgeId } = req.body || {};
   store.resetToken(role, role === 'judge' ? { judgeId } : {});
   // Disconnect devices that used the old link.
-  for (const c of clients) if (!store.actorFor(c.token)) c.ws.close(4001, 'Link reset');
+  for (const c of clients) if (!actorFor(c.token)) c.ws.close(4001, 'Link reset');
+  cloud.kick(0); // the cloud copy must stop accepting the old link too
   res.json({ ok: true });
+});
+
+// ---- cloud copy (public results link + remote monitor) ----
+app.get('/api/cloud', adminOnly, async (req, res) => {
+  const info = cloud.info();
+  const out = { ...info };
+  if (info.url) {
+    const qr = (u) => QRCode.toDataURL(u, { margin: 1, width: 240 });
+    out.links = [
+      { label: 'Public results', url: `${info.url}/live` },
+      { label: 'Remote monitor (private)', url: `${info.url}/m/${store.tokenFor('monitor')}` },
+      { label: 'Remote LED display', url: `${info.url}/d/${store.tokenFor('display')}` },
+    ];
+    for (const l of out.links) l.qr = await qr(l.url);
+  }
+  res.json(out);
+});
+app.post('/api/cloud', adminOnly, (req, res) => {
+  const { url, key, paused } = req.body || {};
+  if (url !== undefined && url !== '' && !/^https?:\/\/[^\s]+$/.test(String(url).trim())) return res.status(400).json({ error: 'Cloud address must start with https://' });
+  cloud.configure({ url, key, paused });
+  res.json(cloud.info());
 });
 
 app.get('/api/history', adminOnly, (req, res) => res.json(store.history(Number(req.query.limit) || 300)));
@@ -103,7 +132,7 @@ const clients = new Set();
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url, 'http://x');
   const token = url.searchParams.get('token') || '';
-  const actor = store.actorFor(token);
+  const actor = actorFor(token);
   if (!actor) return ws.close(4001, 'Invalid link');
   const client = { ws, token, actor: { ...actor, device: url.searchParams.get('device') || '' } };
   clients.add(client);
@@ -118,7 +147,7 @@ wss.on('connection', (ws, req) => {
     if (msg.type !== 'ops' || !Array.isArray(msg.ops)) return;
     const results = [];
     for (const raw of msg.ops) {
-      const current = store.actorFor(token);
+      const current = actorFor(token);
       if (!current) { results.push({ id: raw?.id, error: 'Link no longer valid' }); continue; }
       const r = store.commit(raw, { ...current, device: client.actor.device });
       if (r.op) {
@@ -137,11 +166,24 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => clients.delete(client));
 });
 
+let publicTimer = null;
 function broadcast(op) {
+  // Public pages get a fresh filtered snapshot (at most twice a second) instead of raw ops.
+  if (!publicTimer) publicTimer = setTimeout(sendPublic, 500);
   for (const c of clients) {
     if (c.ws.readyState !== 1) continue;
     if (!opVisibleTo(op, c.actor)) continue;
     c.ws.send(JSON.stringify({ type: 'op', op }));
+  }
+}
+
+function sendPublic() {
+  publicTimer = null;
+  let msg = null;
+  for (const c of clients) {
+    if (c.actor.role !== 'public' || c.ws.readyState !== 1) continue;
+    msg ||= JSON.stringify({ type: 'hello', actor: { role: 'public' }, seq: store.seq, serverTime: Date.now(), state: filterStateFor(store.state, { role: 'public' }) });
+    c.ws.send(msg);
   }
 }
 
@@ -160,5 +202,6 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  On this laptop:   http://localhost:${PORT}`);
   for (const h of hosts) console.log(`  On other devices: http://${h}:${PORT}`);
   console.log(`\n  Admin PIN: ${store.secrets.adminPin}   (change it in data/secrets.json)`);
-  console.log(`  Data folder: ${DATA}\n`);
+  console.log(`  Data folder: ${DATA}`);
+  console.log(`  Cloud copy: ${cloud.enabled ? cloud.cfg.url : 'off (set it up in Admin → Devices & QR)'}\n`);
 });

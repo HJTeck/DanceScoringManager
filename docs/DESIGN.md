@@ -4,7 +4,7 @@
 
 ```
 Judge tablets ─┐
-Admin laptop ──┼──► Travel router Wi-Fi ──► HUB laptop (Node server + op log) ──► Cloud mirror (later)
+Admin laptop ──┼──► Travel router Wi-Fi ──► HUB laptop (Node server + op log) ──► Cloud mirror (Cloudflare)
 Monitor / MC ──┤                                                                   public results link,
 LED display ───┘                                                                   remote monitoring
 ```
@@ -18,6 +18,22 @@ LED display ───┘                                                        
   the outbox sends when the connection returns. Each change has a unique id, so resending is safe.
 - **Permissions are enforced on the hub**, not just hidden in the UI. Judges never receive
   other judges' scores.
+
+### Cloud mirror
+- Runs on Cloudflare's free plan: a Worker serves the same web app, and one Durable Object
+  (SQLite storage) keeps a copy of the op log. `cloud/worker.js`, config in `wrangler.jsonc`.
+- The hub pushes its log in order (`server/cloud.js`): on every change (batched), plus a 30 s
+  heartbeat. Each push says which hub seq it continues from; the cloud refuses gaps, so the copy
+  is always an exact prefix of the hub's log. Offline? The hub keeps working and catches up later.
+  Photos/slides are copied too (stored in 1 MB pieces).
+- Authentication: the hub sends a secret cloud key (Cloudflare secret `HUB_KEY`). Monitor and
+  display links work on the cloud too; the cloud only stores SHA-256 hashes of those tokens and
+  drops them when the admin makes a new link. Nothing can be changed on the cloud (no admin, no
+  judges): it is view only.
+- Public page `/live` (on the hub and the cloud): no login. Shows only categories whose
+  "Public results page" setting is Line-up (dancers, order, pairings, winners, smoke points) or
+  Results (adds scores). Built by `publicState()` in `shared/model.js`; judges' votes, submit
+  status and LED settings never leave. Past events stay listed while they exist on the hub.
 
 ### Note on offline installs
 Browsers only allow full "install as app / open with no connection" on HTTPS. On the venue LAN
@@ -66,5 +82,5 @@ Participant photos shown when available.
 2. Showcase: setup, judging, admin grid with checks, ranking, reveal, export  ✓
 3. Battle: audition, bracket, voting, export  ✓
 4. 7 to Smoke with timer  ✓
-5. Cloud mirror: public results link, remote monitoring, past events
+5. Cloud mirror: public results link, remote monitoring, past events  ✓
 6. Multi-organisation, branding, polish

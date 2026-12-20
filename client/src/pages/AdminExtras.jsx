@@ -137,6 +137,7 @@ export function Devices({ token }) {
 
   return (
     <div className="stack">
+      <CloudPanel token={token} localPublic={`${base}/live`} />
       <div className="card row wrap gap">
         <span>Devices connect to:</span>
         <select value={base} onChange={(e) => load(e.target.value)}>
@@ -198,6 +199,100 @@ export function History({ token, state }) {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// ---------------- Public page: per-category publish setting ----------------
+const PUBLISH = [
+  ['off', 'Hidden', 'Not on the public page'],
+  ['lineup', 'Line-up', 'Dancers, running order, who is on stage, battle pairings and winners. No scores.'],
+  ['results', 'Results', 'Everything in Line-up plus scores and rankings.'],
+];
+export function PublishBar({ cat, dispatch, canEdit }) {
+  const cur = cat.public || 'off';
+  return (
+    <div className="card row wrap gap">
+      <b>Public results page:</b>
+      {PUBLISH.map(([v, l, tip]) => (
+        <button key={v} title={tip} disabled={!canEdit} className={`btn small ${cur === v ? 'primary' : ''}`}
+          onClick={() => dispatch('entity.patch', { coll: 'categories', id: cat.id, patch: { public: v } })}>{l}</button>
+      ))}
+      <span className="muted small">{PUBLISH.find((x) => x[0] === cur)[2]}</span>
+    </div>
+  );
+}
+
+// ---------------- Cloud copy setup + status ----------------
+function ago(ts) {
+  if (!ts) return '';
+  const s = Math.round((Date.now() - ts) / 1000);
+  return s < 5 ? 'just now' : s < 90 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
+}
+
+export function CloudPanel({ token, localPublic }) {
+  const [info, setInfo] = useState(null);
+  const [url, setUrl] = useState('');
+  const [key, setKey] = useState('');
+  const [err, setErr] = useState('');
+  const [editing, setEditing] = useState(false);
+  const load = () => api('/api/cloud', { token }).then((r) => { setInfo(r); setErr(''); }).catch((e) => setErr(e.message));
+  useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, []);
+  if (!info) return <div className="card muted">{err || 'Loading cloud status…'}</div>;
+
+  async function save(body) {
+    try {
+      setInfo(await api('/api/cloud', { token, method: 'POST', body }));
+      setEditing(false); setKey(''); load();
+    } catch (e) { setErr(e.message); }
+  }
+  const configured = info.url && info.hasKey;
+  const label = { off: 'Off', connecting: 'Connecting…', syncing: `Sending changes…`, ok: `Synced ${ago(info.lastOk)}`, error: `Not synced: ${info.error}` }[info.state];
+
+  return (
+    <div className="card stack">
+      <div className="row between wrap gap">
+        <h2>Online copy (cloud)</h2>
+        {configured && <span className={`cloud-state ${info.paused ? '' : info.state}`}>{info.paused ? 'Paused' : label}{info.state === 'error' && info.pending ? ` · ${info.pending} changes waiting` : ''}</span>}
+      </div>
+      <p className="muted small">
+        The hub keeps working without internet. When the laptop is online, every change is copied to the cloud in the background,
+        so anyone can follow the public results and you can monitor remotely. Choose what is public per category in the Results tab.
+      </p>
+      {(!configured || editing) ? (
+        <div className="stack">
+          <label>Cloud address<input placeholder="https://dance-scoring.your-name.workers.dev" value={url || info.url} onChange={(e) => setUrl(e.target.value)} /></label>
+          <label>Cloud key<input type="password" placeholder={info.hasKey ? '(unchanged)' : 'paste the key from the setup script'} value={key} onChange={(e) => setKey(e.target.value)} /></label>
+          <div className="row gap">
+            <button className="btn primary" onClick={() => save({ url: url || info.url, key })}>Save & connect</button>
+            {editing && <button className="btn" onClick={() => setEditing(false)}>Cancel</button>}
+          </div>
+          <p className="muted small">First time? Run <code>npm run cloud:setup</code> on this laptop (see README, “Online copy”). It prints the address and key.</p>
+        </div>
+      ) : (
+        <div className="row gap wrap">
+          <button className="btn small" onClick={() => setEditing(true)}>Change address / key</button>
+          <button className="btn small" onClick={() => save({ paused: !info.paused })}>{info.paused ? 'Resume syncing' : 'Pause syncing'}</button>
+          <span className="muted small">{info.url}</span>
+        </div>
+      )}
+      {err && <div className="error">{err}</div>}
+      {configured && info.links && (
+        <div className="cloud-links">
+          {info.links.map((l) => (
+            <div key={l.label} className="qr-card">
+              <h3>{l.label}</h3>
+              <img src={l.qr} alt="QR code" />
+              <input readOnly value={l.url} onFocus={(e) => e.target.select()} />
+              <div className="row gap">
+                <button className="btn small" onClick={() => navigator.clipboard?.writeText(l.url)}>Copy</button>
+                <a className="btn small" href={l.url} target="_blank" rel="noreferrer">Open</a>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="muted small">On the venue Wi-Fi the public page also works without internet: <a href={localPublic} target="_blank" rel="noreferrer">{localPublic}</a></p>
     </div>
   );
 }

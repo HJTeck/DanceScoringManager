@@ -8,14 +8,18 @@ import MonitorPage from './pages/Monitor.jsx';
 import JudgePage from './pages/Judge.jsx';
 import McPage from './pages/Mc.jsx';
 import DisplayPage from './pages/Display.jsx';
+import PublicPage from './pages/Public.jsx';
 
 const ROUTE = { admin: 'admin', monitor: 'm', judge: 'j', mc: 'mc', display: 'd' };
+const joinPath = (role, token) => (role === 'public' ? '/live' : `/${ROUTE[role]}/${token}`);
 
 function Home() {
   const nav = useNavigate();
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
   const last = localStorage.getItem('dsm.last');
+  // The online copy has no admin: its front page is the public results.
+  useEffect(() => { api('/api/info').then((i) => i.mode === 'cloud' && nav('/live', { replace: true })).catch(() => {}); }, []);
 
   async function login(e) {
     e.preventDefault();
@@ -56,7 +60,7 @@ function Join() {
   useEffect(() => {
     api('/api/whoami', { token })
       .then((a) => {
-        const to = `/${ROUTE[a.role]}/${token}`;
+        const to = joinPath(a.role, token);
         localStorage.setItem('dsm.last', to);
         nav(to, { replace: true });
       })
@@ -91,6 +95,8 @@ createRoot(document.getElementById('root')).render(
       <Route path="/j/:token" element={<Judge />} />
       <Route path="/mc/:token" element={<Mc />} />
       <Route path="/d/:token" element={<Display />} />
+      <Route path="/live" element={<PublicPage />} />
+      <Route path="/live/:eventId" element={<PublicPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </BrowserRouter>

@@ -1,0 +1,18 @@
+// Cloud copy settings (Cloudflare Workers, free plan). Deploy with: npm run cloud:deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dance-scoring",
+  "main": "cloud/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws", "/uploads/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "MIRROR", "class_name": "Mirror" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mirror"] }],
+  "observability": { "enabled": true }
+}

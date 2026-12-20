@@ -8,7 +8,9 @@
     "hub": "node server/index.js",
     "build": "vite build",
     "dev": "vite",
-    "test": "node --test shared/"
+    "test": "node --test shared/",
+    "cloud:setup": "node scripts/cloud-setup.js",
+    "cloud:dev": "vite build && wrangler dev"
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -21,6 +23,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "wrangler": "^4.176.0"
   }
 }

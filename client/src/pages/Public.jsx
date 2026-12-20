@@ -1,0 +1,191 @@
+// Public results page (/live): for the audience, on the venue Wi-Fi (hub) or anywhere (cloud copy).
+// Shows only categories the admin published. Read only; no login.
+import React, { useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useSync } from '../sync.js';
+import { Who, Avatar, Empty, fmt, sortedEvents, eventCategories, useStored } from '../ui.jsx';
+import { showcaseRanking, participantsOf } from '../../../shared/scoring.js';
+import { deriveBracket, nextMatch, deriveSmoke } from '../../../shared/battle.js';
+import { BracketTree } from '../views/Battle.jsx';
+import { useTimer, clock } from '../views/Smoke.jsx';
+
+const TYPE = { showcase: 'Showcase', battle: 'Battle', smoke: '7 to Smoke' };
+
+export default function PublicPage() {
+  const sync = useSync('public');
+  const { eventId } = useParams();
+  const nav = useNavigate();
+  const [catPick, setCatPick] = useStored('public.cat', '');
+  const state = sync.state;
+
+  const events = state ? sortedEvents(state) : [];
+  const event = (eventId && state?.events[eventId]) || events[0];
+  const cats = event ? eventCategories(state, event.id) : [];
+  const cat = cats.find((c) => c.id === catPick) || cats[0];
+  useEffect(() => { document.title = event ? `${event.name} · Live results` : 'Live results'; }, [event?.name]);
+
+  return (
+    <div className="app public">
+      <header className="topbar">
+        <div className="topbar-title">{event?.name || 'Live results'}</div>
+        <div className="topbar-right">
+          <span className={`pill status-${sync.status === 'online' ? 'online' : 'offline'}`}>{sync.status === 'online' ? '● Live' : 'Reconnecting…'}</span>
+        </div>
+      </header>
+      <main className="content">
+        {!state && <div className="muted">Loading…</div>}
+        {state && !events.length && <Empty>No results published yet. Check back soon.</Empty>}
+        {events.length > 1 && (
+          <div className="cat-bar">
+            {events.map((e) => (
+              <button key={e.id} className={`chip ${e.id === event?.id ? 'active' : ''}`} onClick={() => nav(`/live/${e.id}`)}>
+                {e.name}{e.date ? <span className="muted small"> {e.date}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
+        {cats.length > 1 && (
+          <div className="cat-bar">
+            {cats.map((c) => <button key={c.id} className={`chip ${c.id === cat?.id ? 'active' : ''}`} onClick={() => setCatPick(c.id)}>{c.name}</button>)}
+          </div>
+        )}
+        {cat && (
+          <section className="stack">
+            <h2>{cat.name} <span className="muted small">{TYPE[cat.type] || ''}</span></h2>
+            {cat.type === 'smoke' ? <PublicSmoke state={state} cat={cat} />
+              : cat.type === 'battle' ? <PublicBattle state={state} cat={cat} />
+                : <PublicShowcase state={state} cat={cat} />}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function NowNext({ state, cat }) {
+  const order = participantsOf(state, cat.id);
+  const cur = state.participants[cat.stage?.currentId];
+  const nextId = cat.stage?.nextId ?? (cur ? order[order.findIndex((p) => p.id === cur.id) + 1]?.id : null);
+  const next = state.participants[nextId];
+  if (!cur && !next) return null;
+  return (
+    <div className="pub-now card">
+      {cur && <div><div className="muted small">ON STAGE NOW</div><Who p={cur} size={48} /></div>}
+      {next && <div><div className="muted small">UP NEXT</div><Who p={next} size={36} /></div>}
+    </div>
+  );
+}
+
+function PublicShowcase({ state, cat }) {
+  if (cat.public !== 'results') {
+    const order = participantsOf(state, cat.id);
+    return (
+      <>
+        <NowNext state={state} cat={cat} />
+        <h3>Running order</h3>
+        <ol className="pub-list">
+          {order.map((p) => <li key={p.id} className={cat.stage?.currentId === p.id ? 'on-stage' : ''}><Who p={p} size={36} /></li>)}
+        </ol>
+        <p className="muted small">Scores will appear here once the organiser publishes the results.</p>
+      </>
+    );
+  }
+  const rows = showcaseRanking(state, cat.id);
+  return (
+    <div className="table-wrap">
+      <table className="grid results">
+        <thead><tr><th>Rank</th><th className="left">Dancer</th><th>Total</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.participant.id} className={r.rank === 1 ? 'first' : ''}>
+              <td className="rank">{r.rank}{r.tie ? <span className="badge warn">TIE</span> : null}</td>
+              <td className="left"><Who p={r.participant} size={36} /></td>
+              <td className="total">{fmt(r.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Versus({ state, m, label }) {
+  const A = state.participants[m.a];
+  const B = state.participants[m.b];
+  return (
+    <div className="pub-vs card">
+      <div className="muted small">{label}</div>
+      <div className="pub-vs-row">
+        <div className="pub-vs-side"><Avatar p={A} size={64} /><b>{A?.name}</b></div>
+        <div className="pub-vs-mid">VS</div>
+        <div className="pub-vs-side"><Avatar p={B} size={64} /><b>{B?.name}</b></div>
+      </div>
+    </div>
+  );
+}
+
+function PublicBattle({ state, cat }) {
+  const br = deriveBracket(cat);
+  const liveM = cat.live?.matchId && br.matches[cat.live.matchId];
+  const m = liveM && !liveM.winner ? liveM : nextMatch(br);
+  const audition = cat.public === 'results' ? showcaseRanking(state, cat.id) : [];
+  return (
+    <>
+      {br.champion && <div className="champion">🏆 Champion: <b>{state.participants[br.champion]?.name}</b></div>}
+      {m && <Versus state={state} m={m} label={liveM && !liveM.winner ? 'BATTLING NOW' : 'NEXT BATTLE'} />}
+      {br.rounds.length ? <div className="bracket-scroll"><BracketTree state={state} cat={cat} /></div> : (
+        <>
+          <NowNext state={state} cat={cat} />
+          <p className="muted">Audition round. The bracket appears here once the qualifiers are picked.</p>
+          <ol className="pub-list">
+            {participantsOf(state, cat.id).map((p) => <li key={p.id} className={cat.stage?.currentId === p.id ? 'on-stage' : ''}><Who p={p} size={32} /></li>)}
+          </ol>
+        </>
+      )}
+      {audition.length > 0 && audition.some((r) => r.total > 0) && (
+        <details className="card">
+          <summary>Audition scores</summary>
+          <div className="table-wrap">
+            <table className="grid results">
+              <thead><tr><th>Rank</th><th className="left">Dancer</th><th>Total</th></tr></thead>
+              <tbody>{audition.map((r) => <tr key={r.participant.id}><td className="rank">{r.rank}</td><td className="left"><Who p={r.participant} size={28} /></td><td className="total">{fmt(r.total)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
+function PublicSmoke({ state, cat }) {
+  const sm = deriveSmoke(cat);
+  const remaining = useTimer(cat.smoke?.timer);
+  if (!sm.started) {
+    return (
+      <>
+        <p className="muted">Starting soon. First to {sm.target} points wins.</p>
+        <ol className="pub-list">{participantsOf(state, cat.id).map((p) => <li key={p.id}><Who p={p} size={36} /></li>)}</ol>
+      </>
+    );
+  }
+  return (
+    <>
+      {sm.champion && <div className="champion">🏆 Champion: <b>{state.participants[sm.champion]?.name}</b></div>}
+      {!sm.champion && remaining !== null && <div className="pub-timer">{clock(remaining)}</div>}
+      {sm.current && <Versus state={state} m={sm.current} label={`BATTLE ${sm.current.index + 1}`} />}
+      <div className="table-wrap">
+        <table className="grid results">
+          <thead><tr><th className="left">Dancer</th><th>Points</th></tr></thead>
+          <tbody>
+            {sm.standings.map((x) => (
+              <tr key={x.id} className={x.id === sm.champion ? 'first' : ''}>
+                <td className="left"><Who p={state.participants[x.id]} size={32} /></td>
+                <td className="total">{x.points} <span className="muted small">/ {sm.target}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
