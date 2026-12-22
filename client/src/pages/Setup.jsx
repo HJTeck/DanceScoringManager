@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { newId } from '../../../shared/model.js';
 import { participantsOf } from '../../../shared/scoring.js';
+import { parseRoster, duplicateNumbers } from '../../../shared/roster.js';
 import { uploadImage } from '../sync.js';
 import { Avatar, eventCategories, Empty } from '../ui.jsx';
 
@@ -10,13 +11,19 @@ const TYPES = [
   ['smoke', '7 to Smoke (queue, first to N points)'],
 ];
 
+// Today's date here, not in UTC (which is still yesterday until 8am in Malaysia).
+const today = () => {
+  const d = new Date();
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+
 // Text field that saves when you leave it (avoids one change per key press).
 function Field({ value, onSave, ...rest }) {
   const [v, setV] = useState(value ?? '');
   const [prev, setPrev] = useState(value);
   if (prev !== value) { setPrev(value); setV(value ?? ''); }
   return <input {...rest} value={v} onChange={(e) => setV(e.target.value)}
-    onBlur={() => String(v) !== String(value ?? '') && onSave(v)}
+    onBlur={() => String(v) !== String(value ?? '') && onSave(v) && setV(value ?? '')} // refused: show the old value again
     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
 }
 
@@ -47,8 +54,19 @@ export default function Setup({ state, eventId, setEventId, sync, catId, setCatI
     const name = prompt('Event name?');
     if (!name) return;
     const id = newId('ev_');
-    dispatch('entity.put', { coll: 'events', id, value: { name, date: new Date().toISOString().slice(0, 10), createdAt: Date.now() } });
+    dispatch('entity.put', { coll: 'events', id, value: { name, date: today(), createdAt: Date.now() } });
     setEventId(id);
+  }
+
+  function addJudge() {
+    const name = prompt('Judge name?');
+    if (!name) return;
+    const id = newId('j_');
+    if (dispatch('entity.put', { coll: 'judges', id, value: { eventId, name, createdAt: Date.now() } })) return;
+    const open = eventCategories(state, eventId).filter((c) => !c.locked);
+    if (open.length && confirm(`Should ${name} also judge: ${open.map((c) => c.name).join(', ')}?\n\nOK = all of them. Cancel = tick them yourself in each category.`)) {
+      for (const c of open) patch('categories', c.id, { judgeIds: [...(c.judgeIds || []), id] });
+    }
   }
 
   if (!ev) {
@@ -75,16 +93,14 @@ export default function Setup({ state, eventId, setEventId, sync, catId, setCatI
         <button className="btn small danger" onClick={() => del('events', ev.id, `the whole event "${ev.name}"`)}>Delete event</button>
 
         <div className="row between"><h2>Judges</h2>
-          <button className="btn small" onClick={() => {
-            const name = prompt('Judge name?');
-            if (name) dispatch('entity.put', { coll: 'judges', id: newId('j_'), value: { eventId, name, createdAt: Date.now() } });
-          }}>+ Add judge</button>
+          <button className="btn small" onClick={addJudge}>+ Add judge</button>
         </div>
         {!judges.length && <Empty>Add your judges, then give each one their QR code from the Devices tab.</Empty>}
         {judges.map((j) => (
           <div key={j.id} className="row gap">
             <Field value={j.name} onSave={(v) => patch('judges', j.id, { name: v })} />
             <button className="btn small icon" title="Delete" onClick={() => del('judges', j.id, `judge ${j.name}`)}>✕</button>
+            {cats.length > 0 && !cats.some((c) => c.judgeIds?.includes(j.id)) && <span className="warn small">not judging any category</span>}
           </div>
         ))}
 
@@ -120,17 +136,14 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
   const [bulk, setBulk] = useState('');
   const set = (p) => patch('categories', cat.id, p);
   const crits = cat.criteria || [];
+  const dups = duplicateNumbers(parts);
+  const dupNums = new Set(dups.map((d) => d.number));
 
-  function addParticipants(lines) {
+  function addParticipants(text) {
     let order = parts.map((p) => p.id);
-    let n = parts.reduce((m, p) => Math.max(m, Number(p.number) || 0), 0);
-    for (const line of lines) {
-      const bits = line.split(/[,\t]/).map((x) => x.trim());
-      if (!bits.join('')) continue;
-      let [num, name, crew] = bits;
-      if (bits.length === 1 || Number.isNaN(Number(num))) { crew = name; name = num; num = ++n; } else n = Math.max(n, Number(num));
+    for (const row of parseRoster(text, parts.map((p) => p.number))) {
       const id = newId('p_');
-      dispatch('entity.put', { coll: 'participants', id, value: { categoryId: cat.id, number: Number(num), name, crew: crew || '' } });
+      if (dispatch('entity.put', { coll: 'participants', id, value: { categoryId: cat.id, ...row } })) return;
       order = [...order, id];
     }
     set({ order });
@@ -150,6 +163,8 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         <h2>{cat.name}</h2>
         <button className="btn small danger" onClick={() => del('categories', cat.id, `category "${cat.name}"`)}>Delete category</button>
       </div>
+      {cat.locked && <div className="banner locked">🔒 This category is locked, so its format, criteria, judges and dancer list can't be changed. Unlock it in Scoring first.</div>}
+      <fieldset className="plain stack" disabled={!!cat.locked}>
       <div className="row wrap gap">
         <label>Name <Field value={cat.name} onSave={(v) => set({ name: v })} /></label>
         <label>Format
@@ -213,8 +228,10 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         ))}
         {!judges.length && <span className="muted">Add judges on the left first.</span>}
       </div>
+      </fieldset>
 
       <h3>{cat.type === 'smoke' ? <>Dancers <span className="muted small">(queue order: #1 and #2 battle first; usually 8)</span></> : <>Participants <span className="muted small">(in running order)</span></>}</h3>
+      {dups.map((d) => <div key={d.number} className="warn">⚠ Number {d.number} is used by {d.names.join(' and ')}. Give each dancer their own number.</div>)}
       {parts.map((p, i) => (
         <div key={p.id} className="row gap participant-row">
           <div className="order-btns">
@@ -223,7 +240,7 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
           </div>
           <span className="muted small order-no">{i + 1}.</span>
           <Avatar p={p} size={36} />
-          <Field className="num-input" type="number" value={p.number} title="Number" onSave={(v) => patch('participants', p.id, { number: Number(v) })} />
+          <Field className={`num-input ${dupNums.has(Number(p.number)) ? 'dup' : ''}`} type="number" value={p.number} title="Number" onSave={(v) => patch('participants', p.id, { number: Number(v) })} />
           <Field value={p.name} placeholder="Name" onSave={(v) => patch('participants', p.id, { name: v })} />
           <Field value={p.crew} placeholder="Crew / city" onSave={(v) => patch('participants', p.id, { crew: v })} />
           {cat.type === 'battle' && cat.auditionMode === 'assigned' && (
@@ -238,7 +255,7 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
       ))}
       <textarea rows={4} placeholder={'Add participants, one per line:\nnumber, name, crew   (e.g. "1, Jane Lee, Kuala Lumpur")\nor just the name (numbers are given automatically)'} value={bulk} onChange={(e) => setBulk(e.target.value)} />
       <div className="row gap">
-        <button className="btn primary" disabled={!bulk.trim()} onClick={() => { addParticipants(bulk.split('\n')); setBulk(''); }}>Add participants</button>
+        <button className="btn primary" disabled={!bulk.trim() || cat.locked} onClick={() => { addParticipants(bulk); setBulk(''); }}>Add participants</button>
         <span className="muted small">Tip: paste straight from Excel (columns: number, name, crew).</span>
       </div>
     </section>

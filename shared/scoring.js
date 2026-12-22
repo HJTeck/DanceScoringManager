@@ -86,6 +86,47 @@ export function showcaseRanking(s, categoryId, opts = {}) {
   return rows;
 }
 
+const median = (list) => {
+  const a = [...list].sort((x, y) => x - y);
+  const mid = a.length >> 1;
+  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+};
+
+// Suggest n qualifiers from the audition. Whole panel: the top n. Assigned judges: best of each
+// judge's group, taking turns. When a tie (or an uneven split between judges) decides the last
+// places, nobody is dropped silently: those dancers come back as `contenders` for the admin.
+export function pickQualifiers(rows, cat, n) {
+  const groups = isAssignedAudition(cat) ? (cat.judgeIds || []).map((j) => rows.filter((r) => r.group === j)) : [rows];
+  const same = (g, r) => g.filter((x) => x.rank === r.rank);
+  let picked = [];
+  const taken = groups.map(() => 0);
+  const contenders = new Set();
+  for (let i = 0; picked.length < n; i++) {
+    const round = groups.map((g, k) => [g, k]).filter(([g]) => g[i]);
+    if (!round.length) break;
+    if (picked.length + round.length > n) {
+      for (const [g] of round) for (const r of same(g, g[i])) contenders.add(r);
+      break;
+    }
+    for (const [g, k] of round) { picked.push(g[i]); taken[k] = i + 1; }
+  }
+  groups.forEach((g, k) => {
+    const last = g[taken[k] - 1];
+    const after = g[taken[k]];
+    if (last && after && last.rank === after.rank) for (const r of same(g, last)) contenders.add(r);
+  });
+  picked = picked.filter((r) => !contenders.has(r));
+  return { picked: picked.map((r) => r.participant.id), contenders: rows.filter((r) => contenders.has(r)).map((r) => r.participant.id), spots: contenders.size ? n - picked.length : 0 };
+}
+
+// Judge's phone: may the score sheet jump to the dancer who just came on stage?
+// Never while the judge is typing, has unsent scores, or chose this dancer on purpose.
+export function mayFollowStage({ sheet, typing = false, chosen = false }) {
+  if (typing) return false;
+  if (sheet.submitted) return true;
+  return !sheet.started && !chosen;
+}
+
 // Admin checks: missing scores and outliers (a judge far from the rest of the panel
 // often means scores were typed into the wrong participant).
 export function scoringChecks(s, categoryId, outlierShare = 0.2) {
@@ -107,8 +148,10 @@ export function scoringChecks(s, categoryId, outlierShare = 0.2) {
       let outlier = false;
       const others = sheets.filter(([jj, o]) => jj !== j && o.complete).map(([, o]) => o.total);
       if (sh.complete && others.length >= 1 && max > 0) {
-        const mean = others.reduce((a, b) => a + b, 0) / others.length;
-        if (Math.abs(sh.total - mean) > outlierShare * max) outlier = true;
+        // Compare with the panel's middle score, so one odd judge doesn't make the others look odd too.
+        // With only two judges there is no middle: compare them with each other (both get flagged).
+        const reference = others.length === 1 ? others[0] : median([...others, sh.total]);
+        if (Math.abs(sh.total - reference) > outlierShare * max) outlier = true;
       }
       if (status !== 'done') missing++;
       if (outlier) outliers++;

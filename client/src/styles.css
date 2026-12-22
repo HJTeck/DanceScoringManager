@@ -325,3 +325,18 @@ table.grid { width: 100%; border-collapse: collapse; }
 .cloud-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .cloud-state { font-weight: 600; }
 .cloud-state.ok { color: var(--ok); } .cloud-state.error { color: #fca5a5; } .cloud-state.syncing, .cloud-state.connecting { color: var(--warn); }
+
+/* ---------- trial-run fixes ---------- */
+fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.num-input.dup { border-color: var(--warn); color: var(--warn); }
+.pick.contender { outline: 1px dashed var(--warn); border-radius: 10px; }
+.vote-notices { position: sticky; bottom: 0; z-index: 5; padding: 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.vote-notices:not(:empty) { padding-bottom: 10px; }
+.vote-banner { width: 100%; font-weight: 700; box-shadow: 0 4px 20px #000a; }
+.btn.step { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* One line per dancer in the phone strip: its height must not change when ON STAGE moves. */
+.judge-item .badge { white-space: nowrap; }
+@media (max-width: 800px) {
+  .judge-list .judge-item { flex: 0 0 auto; width: auto; min-height: 58px; }
+  .judge-list .judge-item .grow { white-space: nowrap; }
+}

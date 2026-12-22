@@ -2,6 +2,7 @@
 // State is changed ONLY by applying operations ("ops"). Each op = { id, type, payload, actor, ts, seq }.
 
 import { deriveBracket, deriveSmoke, matchesOf, canVote, voteKey } from './battle.js';
+import { showcaseRanking } from './scoring.js';
 
 export const COLLECTIONS = ['events', 'judges', 'categories', 'participants'];
 
@@ -61,6 +62,42 @@ function cascadeDelete(s, coll, id) {
 }
 
 // ---------- validation ----------
+// Setup changes that would silently change or break results are refused, with what to do instead.
+const SCORING_FIELDS = ['criteria', 'step', 'judgeIds', 'type', 'auditionMode'];
+function protectResults(s, type, p) {
+  const cur = s[p.coll][p.id];
+  const unlock = (c) => `"${c.name}" is locked. Unlock it in Scoring first`;
+
+  if (p.coll === 'judges' && type === 'entity.delete') {
+    const c = Object.values(s.categories).find((x) => x.locked && x.judgeIds?.includes(p.id));
+    return c ? unlock(c) : null;
+  }
+
+  if (p.coll === 'categories' && cur && type !== 'entity.delete') {
+    const next = type === 'entity.put' ? p.value || {} : p.patch || {};
+    if (cur.locked && next.locked !== false && SCORING_FIELDS.some((f) => f in next)) return unlock(cur);
+    for (const k of next.criteria || []) {
+      for (const [key, v] of Object.entries(s.scores)) {
+        const [c, , , crit] = key.split('|');
+        if (c === cur.id && crit === k.id && v > k.max) return `A judge already gave ${v} for ${k.name}, so its max can't be ${k.max}. Change that score first`;
+      }
+    }
+    return null;
+  }
+
+  if (p.coll === 'participants') {
+    const cat = s.categories[(cur || p.value)?.categoryId];
+    if (!cat) return null;
+    const changesScoring = type !== 'entity.patch' || 'auditionJudgeId' in (p.patch || {}) || 'categoryId' in (p.patch || {});
+    if (cat.locked && changesScoring) return unlock(cat);
+    if (type === 'entity.delete' && cur) {
+      if (cat.bracket?.seeds?.includes(p.id)) return `${cur.name} is in the bracket. Give the opponent the win, or rebuild/remove the bracket first`;
+      if (cat.smoke?.queue?.includes(p.id)) return `${cur.name} is in the 7 to Smoke queue. Use "Back to not started" in Scoring first`;
+    }
+  }
+  return null;
+}
+
 // actor = { role: 'admin'|'monitor'|'judge'|'mc'|'display', judgeId? }
 export function validate(s, op, actor) {
   const { type, payload: p = {} } = op;
@@ -71,7 +108,7 @@ export function validate(s, op, actor) {
     if (!COLLECTIONS.includes(p.coll)) return 'Unknown collection';
     if (!p.id) return 'Missing id';
     if (type === 'entity.patch' && !s[p.coll][p.id]) return 'Item no longer exists';
-    return null;
+    return protectResults(s, type, p);
   }
 
   if (type === 'score.set' || type === 'score.submit') {
@@ -203,6 +240,7 @@ export function apply(s, op) {
       // Start/restart (p.start), timer actions (p.timer = 'start'|'pause'|'reset'), or finish (p.finished).
       const cat = s.categories[p.categoryId];
       const now = op.ts || Date.now();
+      if (p.clear) return put(s, 'categories', cat.id, { ...cat, smoke: null, live: null }); // back to "not started"
       let smoke = { ...(cat.smoke || {}) };
       if (p.start) {
         const mins = Number(cat.timeLimitMin) || 0;
@@ -233,20 +271,25 @@ export function apply(s, op) {
 
 // ---------- privacy filters (judges must not see other judges' scores) ----------
 // Public results page: only categories the admin published. 'lineup' = dancers, running order,
-// battle pairings and winners; 'results' adds scores (totals, rankings). Judges' votes never leave.
+// battle pairings and winners; 'results' adds rankings with totals. Individual judges' names,
+// scores and votes are never sent, not even inside the page's data.
 export const PUBLIC_LEVELS = ['off', 'lineup', 'results'];
 export function publicState(s) {
-  const out = emptyState();
+  const out = { ...emptyState(), rankings: {} };
   for (const c of Object.values(s.categories)) {
     if (c.public !== 'lineup' && c.public !== 'results') continue;
     const ev = s.events[c.eventId];
     if (!ev) continue;
-    out.categories[c.id] = { ...c, tiebreak: c.public === 'results' ? c.tiebreak : undefined };
+    const { tiebreak, judgeIds, ...rest } = c;
+    out.categories[c.id] = rest;
     out.events[ev.id] ||= { id: ev.id, name: ev.name, date: ev.date, createdAt: ev.createdAt };
-    for (const p of Object.values(s.participants)) if (p.categoryId === c.id) out.participants[p.id] = p;
-    for (const id of c.judgeIds || []) if (s.judges[id]) out.judges[id] = { id, name: s.judges[id].name, eventId: s.judges[id].eventId };
+    for (const p of Object.values(s.participants)) {
+      if (p.categoryId !== c.id) continue;
+      const { auditionJudgeId, ...pub } = p;
+      out.participants[p.id] = pub;
+    }
     if (c.public === 'results') {
-      for (const [k, v] of Object.entries(s.scores)) if (k.startsWith(c.id + '|')) out.scores[k] = v;
+      out.rankings[c.id] = showcaseRanking(s, c.id).map((r) => ({ id: r.participant.id, rank: r.rank, tie: r.tie, total: r.total }));
     }
   }
   return out;

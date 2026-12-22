@@ -15,6 +15,15 @@ export function ScoringGrid({ state, catId, canEdit, dispatch }) {
   const max = maxTotalPerJudge(cat);
   const done = chk.total - chk.missing;
 
+  function toggleLock() {
+    if (!cat.locked && chk.missing > 0) {
+      const list = parts.flatMap((p) => judges.filter((j) => !['done', 'na'].includes(chk.cells[`${j.id}|${p.id}`].status)).map((j) => `${j.name} → #${p.number} ${p.name}`));
+      const more = list.length > 8 ? `\n…and ${list.length - 8} more` : '';
+      if (!confirm(`${list.length} score sheet${list.length > 1 ? 's are' : ' is'} missing or not submitted:\n\n${list.slice(0, 8).join('\n')}${more}\n\nJudges can't score after locking. Lock anyway?`)) return;
+    }
+    dispatch('entity.patch', { coll: 'categories', id: catId, patch: { locked: !cat.locked } });
+  }
+
   return (
     <div className="stack">
       <div className="row wrap gap">
@@ -23,7 +32,7 @@ export function ScoringGrid({ state, catId, canEdit, dispatch }) {
         <div className="spacer" />
         {cat.stage?.currentId && <div className="stat">On stage: <b>#{state.participants[cat.stage.currentId]?.number} {state.participants[cat.stage.currentId]?.name}</b></div>}
         {canEdit ? (
-          <button className={`btn ${cat.locked ? 'danger' : ''}`} onClick={() => dispatch('entity.patch', { coll: 'categories', id: catId, patch: { locked: !cat.locked } })}>
+          <button className={`btn ${cat.locked ? 'danger' : ''}`} onClick={toggleLock}>
             {cat.locked ? '🔒 Locked — tap to unlock' : '🔓 Open — tap to lock'}
           </button>
         ) : (

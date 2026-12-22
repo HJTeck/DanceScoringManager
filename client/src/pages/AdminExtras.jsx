@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, uploadImage } from '../sync.js';
 import Screen from '../views/Screen.jsx';
 import { showcaseRanking } from '../../../shared/scoring.js';
+import { describeOp } from '../../../shared/history.js';
 import { eventCategories, Select, Empty } from '../ui.jsx';
 
 const MODES = [
@@ -167,25 +168,8 @@ export function History({ token, state }) {
   const [rows, setRows] = useState(null);
   useEffect(() => { api('/api/history?limit=500', { token }).then(setRows); }, [token]);
   if (!rows) return <div className="muted">Loading…</div>;
-  const who = (a) => (a?.role === 'judge' ? `Judge ${state.judges[a.judgeId]?.name || a.judgeId}` : a?.role);
-  const what = (op) => {
-    const p = op.payload;
-    const part = state.participants[p.participantId];
-    const cat = state.categories[p.categoryId];
-    switch (op.type) {
-      case 'score.set': {
-        const k = cat?.criteria?.find((c) => c.id === p.criterionId);
-        return `${cat?.name || '?'} · #${part?.number ?? '?'} ${part?.name ?? ''} · ${state.judges[p.judgeId]?.name || '?'} · ${k?.name || '?'} = ${p.value ?? '(cleared)'}`;
-      }
-      case 'score.submit': return `${cat?.name || '?'} · #${part?.number ?? '?'} ${part?.name ?? ''} · ${p.submitted ? 'submitted' : 'reopened'}`;
-      case 'entity.put': return `Added ${p.coll.slice(0, -1)}: ${p.value?.name ?? p.id}`;
-      case 'entity.patch': return `Changed ${p.coll.slice(0, -1)} ${state[p.coll]?.[p.id]?.name ?? p.id}: ${Object.keys(p.patch).join(', ')}`;
-      case 'entity.delete': return `Deleted ${p.coll.slice(0, -1)} ${p.id}`;
-      case 'stage.set': return `${cat?.name || '?'} · on stage: ${state.participants[p.currentId]?.name ?? '–'}`;
-      case 'display.set': return `Display: ${Object.entries(p.patch).map(([k, v]) => `${k}=${typeof v === 'object' ? '…' : v}`).join(', ')}`;
-      default: return op.type;
-    }
-  };
+  const who = (a) => (a?.role === 'judge' ? `Judge ${state.judges[a.judgeId]?.name || '(deleted)'}` : a?.role === 'mc' ? 'MC' : 'Admin');
+  const what = (op) => describeOp(op, state);
   return (
     <div className="card">
       <div className="row between"><h2>History (latest first)</h2><a className="btn small" href={`/api/backup?token=${token}`}>Download full backup</a></div>

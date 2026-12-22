@@ -32,8 +32,8 @@ LED display ───┘                                                        
   judges): it is view only.
 - Public page `/live` (on the hub and the cloud): no login. Shows only categories whose
   "Public results page" setting is Line-up (dancers, order, pairings, winners, smoke points) or
-  Results (adds scores). Built by `publicState()` in `shared/model.js`; judges' votes, submit
-  status and LED settings never leave. Past events stay listed while they exist on the hub.
+  Results (adds rankings with totals). Built by `publicState()` in `shared/model.js`; judges' names,
+  individual scores and votes, submit status and LED settings never leave. Past events stay listed while they exist on the hub.
 
 ### Note on offline installs
 Browsers only allow full "install as app / open with no connection" on HTTPS. On the venue LAN
@@ -76,6 +76,14 @@ be fully installable.
 Modes: logo/idle, sponsor slides, now performing, showcase ranking (revealed from last to first),
 battle matchup, bracket, 7-to-smoke board. Default dark theme; organiser backdrop image later.
 Participant photos shown when available.
+
+## Safeguards (from the trial event)
+- A judge's sheet only follows "on stage" when it is empty or submitted, never mid-scoring. Notices
+  sit below the scores so the boxes don't move under the judge's finger.
+- A battle that opens brings up the vote screen, or a "Vote now" banner if the judge is busy.
+- Auto-pick leaves ties for the last places to the admin.
+- Locked categories refuse changes to criteria, judges and dancers. Dancers in a bracket or smoke
+  queue can't be deleted. These rules live in `protectResults()` in `shared/model.js`.
 
 ## Build phases
 1. Hub, sync engine, roles, QR join  ✓

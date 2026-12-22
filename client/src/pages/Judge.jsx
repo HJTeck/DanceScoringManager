@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSync } from '../sync.js';
-import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge, judgesForParticipant } from '../../../shared/scoring.js';
+import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge, judgesForParticipant, mayFollowStage } from '../../../shared/scoring.js';
 import { deriveBracket, deriveSmoke, voteKey, canVote } from '../../../shared/battle.js';
 import { TopBar, Tabs, Toasts, Loading, useStored, Who, Avatar, fmt, Empty } from '../ui.jsx';
 
@@ -12,32 +12,96 @@ function CriterionInput({ crit, value, step, disabled, onCommit }) {
     if (String(v) === String(value ?? '')) return;
     if (onCommit(v === '' ? null : Number(v))) setText(value ?? '');
   };
-  const bump = (d) => {
-    const cur = text === '' ? (d > 0 ? -step : crit.max + step) : Number(text);
-    const v = Math.min(crit.max, Math.max(0, Math.round((cur + d) / step) * step));
-    setText(v);
-    commit(v);
+  // Text typed but not saved yet (e.g. the screen changes while the keyboard is open) is saved, not lost.
+  const latest = useRef();
+  latest.current = { text, commit };
+  useEffect(() => () => latest.current.commit(latest.current.text), []);
+
+  // Tap: one step. Hold: keeps going, saved when you let go. An empty box starts in the middle.
+  const hold = useRef({});
+  const nextValue = (from, d) => {
+    if (from === '') return Math.round(crit.max / 2 / step) * step;
+    return Math.min(crit.max, Math.max(0, Math.round((Number(from) + d) / step) * step));
   };
+  const stopHold = () => {
+    const h = hold.current;
+    clearTimeout(h.timer);
+    clearInterval(h.repeat);
+    if (h.active) commit(h.value);
+    h.active = false;
+  };
+  useEffect(() => stopHold, []);
+  const stepButton = (d, sign) => (
+    <button className="btn step" disabled={disabled} aria-label={`${crit.name} ${d > 0 ? 'up' : 'down'}`}
+      onPointerDown={(e) => {
+        const h = hold.current;
+        h.skipClick = false;
+        h.value = text;
+        h.timer = setTimeout(() => {
+          h.active = h.skipClick = true;
+          h.repeat = setInterval(() => { h.value = nextValue(h.value, d); setText(h.value); }, 90);
+        }, 400);
+      }}
+      onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (hold.current.skipClick) { hold.current.skipClick = false; return; }
+        const v = nextValue(text, d);
+        setText(v);
+        commit(v);
+      }}>{sign}</button>
+  );
   return (
     <div className="crit-row">
       <div className="crit-name">{crit.name}<span className="muted small"> / {crit.max}</span></div>
       <div className="stepper">
-        <button className="btn step" disabled={disabled} onClick={() => bump(-step)}>−</button>
+        {stepButton(-step, '−')}
         <input className="score-input big" type="number" inputMode="decimal" step={step} min={0} max={crit.max}
           disabled={disabled} value={text} placeholder="–"
           onChange={(e) => setText(e.target.value)} onBlur={() => commit(text)}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-        <button className="btn step" disabled={disabled} onClick={() => bump(step)}>+</button>
+        {stepButton(step, '+')}
       </div>
     </div>
   );
 }
 
+// The battle this judge should be voting on in a category, or null.
+function openVote(state, cat, judgeId) {
+  const live = cat.live;
+  if (!live?.matchId || !live.open) return null;
+  const attempt = live.attempt || 0;
+  const m = (cat.type === 'smoke' ? deriveSmoke(cat) : deriveBracket(cat)).matches[live.matchId];
+  if (!m || m.winner || !canVote(cat, m.id, attempt)) return null;
+  if (state.votes?.[voteKey(cat.id, m.id, attempt, judgeId)] !== undefined) return null;
+  return { cat, m, key: `${cat.id}|${m.id}|${attempt}` };
+}
+
+const isTyping = () => document.activeElement?.classList?.contains('score-input') || false;
+
 export default function JudgePage({ token }) {
   const sync = useSync(token);
   const [tab, setTab] = useStored('judge.tab', 'score');
   const [catId, setCatId] = useStored('judge.cat', '');
-  const [pid, setPid] = useState('');
+  const [sel, setSel] = useState({ id: '', chosen: false }); // dancer on the score sheet
+  const busy = useRef(false); // the score sheet has unsent scores
+  const voteKeys = useRef('');
+
+  // Work out which battles are waiting for this judge's vote, before any early return (hooks order).
+  const judgeId = sync.actor?.judgeId;
+  const allCats = Object.values(sync.state?.categories || {}).filter((c) => c.judgeIds?.includes(judgeId));
+  const waiting = allCats.map((c) => openVote(sync.state, c, judgeId)).filter(Boolean);
+  const waitingKey = waiting.map((w) => w.key).join(',');
+  const goVote = (w) => { setCatId(w.cat.id); setTab('battle'); setSel({ id: '', chosen: false }); };
+  useEffect(() => {
+    const known = voteKeys.current.split(',');
+    voteKeys.current = waitingKey;
+    const fresh = waiting.find((w) => !known.includes(w.key));
+    // Jump to a battle that just opened, unless the judge is in the middle of something.
+    const votingNow = waiting.some((w) => w !== fresh && w.cat.id === catId && (tab === 'battle' || w.cat.type === 'smoke'));
+    if (fresh && !busy.current && !isTyping() && !votingNow) goVote(fresh);
+  }, [waitingKey]);
+
   if (!sync.state || !sync.actor) return <Loading sync={sync} />;
   const { state, actor, dispatch } = sync;
   const me = state.judges[actor.judgeId];
@@ -52,7 +116,7 @@ export default function JudgePage({ token }) {
       <TopBar title={`Judge · ${me.name}`} sync={sync} />
       {cats.length > 1 && (
         <div className="cat-bar">
-          {cats.map((c) => <button key={c.id} className={`chip ${c.id === cat?.id ? 'active' : ''}`} onClick={() => { setCatId(c.id); setPid(''); }}>{c.name}{c.locked ? ' 🔒' : ''}</button>)}
+          {cats.map((c) => <button key={c.id} className={`chip ${c.id === cat?.id ? 'active' : ''}`} onClick={() => { setCatId(c.id); setSel({ id: '', chosen: false }); if (c.live?.open) setTab('battle'); }}>{c.name}{c.locked ? ' 🔒' : ''}</button>)}
         </div>
       )}
       {!cat ? <main className="content"><Empty>You are not assigned to any category yet. Please wait for the admin.</Empty></main> : (
@@ -62,24 +126,45 @@ export default function JudgePage({ token }) {
           <main className="content">
             {cat.type === 'smoke' || (cat.type === 'battle' && tab === 'battle') ? <VotePanel state={state} cat={cat} me={me} dispatch={dispatch} />
               : tab === 'ranking' ? <MyRanking state={state} cat={cat} me={me} />
-              : <ScoreSheet state={state} cat={cat} me={me} pid={pid} setPid={setPid} dispatch={dispatch} />}
+              : <ScoreSheet state={state} cat={cat} me={me} sel={sel} setSel={setSel} busy={busy} dispatch={dispatch} />}
           </main>
         </>
       )}
+      {cat && <div className="vote-notices">
+          {waiting.filter((w) => w.cat.id !== cat.id || (cat.type === 'battle' && tab !== 'battle')).map((w) => (
+            <button key={w.key} className="banner vote-banner" onClick={() => goVote(w)}>
+              🔴 Vote now: {state.participants[w.m.a]?.name} vs {state.participants[w.m.b]?.name} <span className="small">({w.cat.name})</span>
+            </button>
+          ))}
+      </div>}
       <Toasts notices={sync.notices} />
     </div>
   );
 }
 
-function ScoreSheet({ state, cat, me, pid, setPid, dispatch }) {
+function ScoreSheet({ state, cat, me, sel, setSel, busy, dispatch }) {
+  const activeRef = useRef(null);
   const parts = participantsOf(state, cat.id).filter((p) => judgesForParticipant(cat, p).includes(me.id));
-  if (!parts.length) return <Empty>No dancers assigned to you yet.</Empty>;
-  if (!cat.criteria?.length) return <Empty>The admin has not set the criteria yet.</Empty>;
   const sheets = Object.fromEntries(parts.map((p) => [p.id, judgeSheet(state, cat, me.id, p.id)]));
   const onStage = cat.stage?.currentId;
   const firstOpen = parts.find((p) => !sheets[p.id].submitted)?.id;
-  const current = parts.find((p) => p.id === pid) || parts.find((p) => p.id === (onStage || firstOpen)) || parts[0];
-  const sh = sheets[current.id];
+  const current = parts.find((p) => p.id === sel.id) || parts.find((p) => p.id === onStage) || parts.find((p) => p.id === firstOpen) || parts[0];
+  const sh = current && sheets[current.id];
+  const setPid = (id) => setSel({ id, chosen: id !== onStage }); // the judge picked this dancer
+
+  // Stay on this dancer until the judge moves on. Without this, the MC pressing "Next performer"
+  // would swap the sheet mid-scoring and points would land on the wrong dancer.
+  useEffect(() => { if (current && sel.id !== current.id) setSel({ id: current.id, chosen: false }); }, [current?.id, sel.id]);
+  useEffect(() => {
+    if (!current || !onStage || onStage === current.id || !sheets[onStage]) return;
+    if (mayFollowStage({ sheet: sh, typing: isTyping(), chosen: sel.chosen })) setSel({ id: onStage, chosen: false });
+  }, [onStage]);
+  useEffect(() => { activeRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [current?.id]);
+  busy.current = !!sh && sh.started && !sh.submitted;
+  useEffect(() => () => { busy.current = false; }, []);
+
+  if (!parts.length) return <Empty>No dancers assigned to you yet.</Empty>;
+  if (!cat.criteria?.length) return <Empty>The admin has not set the criteria yet.</Empty>;
   const locked = !!cat.locked;
   const step = cat.step || 0.25;
   const idx = parts.indexOf(current);
@@ -89,8 +174,10 @@ function ScoreSheet({ state, cat, me, pid, setPid, dispatch }) {
 
   function submit() {
     if (dispatch('score.submit', { categoryId: cat.id, judgeId: me.id, participantId: current.id, submitted: true })) return;
-    const next = parts.slice(idx + 1).find((p) => !sheets[p.id].submitted);
-    if (next) setPid(next.id);
+    // Back to whoever is on stage if they still need a score, otherwise the next open sheet.
+    const stage = onStage !== current.id && parts.find((p) => p.id === onStage && !sheets[p.id].submitted);
+    const next = stage || parts.slice(idx + 1).find((p) => !sheets[p.id].submitted);
+    if (next) setSel({ id: next.id, chosen: false });
   }
 
   return (
@@ -100,7 +187,7 @@ function ScoreSheet({ state, cat, me, pid, setPid, dispatch }) {
         {parts.map((p) => {
           const s = sheets[p.id];
           return (
-            <button key={p.id} className={`judge-item ${p.id === current.id ? 'active' : ''}`} onClick={() => setPid(p.id)}>
+            <button key={p.id} ref={p.id === current.id ? activeRef : null} className={`judge-item ${p.id === current.id ? 'active' : ''}`} onClick={() => setPid(p.id)}>
               <Avatar p={p} size={28} />
               <span className="grow left">#{p.number} {p.name}</span>
               {p.id === onStage && <span className="badge live">ON STAGE</span>}
@@ -111,9 +198,6 @@ function ScoreSheet({ state, cat, me, pid, setPid, dispatch }) {
       </aside>
 
       <section className="card stack judge-sheet">
-        {onStage && onStage !== current.id && (
-          <button className="banner" onClick={() => setPid(onStage)}>On stage now: #{state.participants[onStage]?.number} {state.participants[onStage]?.name} — tap to score</button>
-        )}
         {locked && <div className="banner locked">🔒 Scoring is locked by the admin</div>}
         <div className="sheet-head">
           <Who p={current} size={64} />
@@ -130,6 +214,10 @@ function ScoreSheet({ state, cat, me, pid, setPid, dispatch }) {
           </button>
           <button className="btn" disabled={idx === parts.length - 1} onClick={() => setPid(parts[idx + 1].id)}>Next ▶</button>
         </div>
+        {/* Below the scores on purpose: a notice above them would push the boxes down mid-tap. */}
+        {onStage && onStage !== current.id && (
+          <button className="banner" onClick={() => setPid(onStage)}>On stage now: #{state.participants[onStage]?.number} {state.participants[onStage]?.name} — {sh.started && !sh.submitted ? `finish #${current.number} first, or tap to switch` : 'tap to score'}</button>
+        )}
       </section>
     </div>
   );

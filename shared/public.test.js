@@ -29,7 +29,7 @@ test('public sees nothing until a category is published', () => {
   assert.deepEqual(pub.scores, {});
 });
 
-test('line-up shows dancers but no scores; results adds only that category\'s scores', () => {
+test('line-up shows dancers but no scores; results adds only that category\'s totals', () => {
   let s = setup();
   s = run(s, 'entity.patch', { coll: 'categories', id: 'c1', patch: { public: 'lineup' } });
   let pub = filterStateFor(s, { role: 'public' });
@@ -40,7 +40,12 @@ test('line-up shows dancers but no scores; results adds only that category\'s sc
 
   s = run(s, 'entity.patch', { coll: 'categories', id: 'c1', patch: { public: 'results' } });
   pub = filterStateFor(s, { role: 'public' });
-  assert.deepEqual(Object.keys(pub.scores), ['c1|j1|c1p|k']);
+  assert.deepEqual(pub.rankings.c1, [{ id: 'c1p', rank: 1, tie: false, total: 7 }]);
+  assert.equal(pub.rankings.c2, undefined);
+  // Who gave what never leaves, not even in the page's data.
+  assert.deepEqual(pub.scores, {});
+  assert.deepEqual(pub.judges, {});
+  assert.ok(!JSON.stringify(pub).includes('j1') && !JSON.stringify(pub).includes('Ann'));
   assert.deepEqual(pub.votes, {});
   assert.deepEqual(pub.submits, {});
 });

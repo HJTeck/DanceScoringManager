@@ -1,7 +1,7 @@
 // Battle views shared by Admin (canEdit) and Monitor (read-only).
 import React, { useState } from 'react';
 import { newId } from '../../../shared/model.js';
-import { showcaseRanking, isAssignedAudition } from '../../../shared/scoring.js';
+import { showcaseRanking, isAssignedAudition, pickQualifiers } from '../../../shared/scoring.js';
 import { deriveBracket, nextMatch, tally, bracketSlots, standardOrder, MAX_EXTENSIONS } from '../../../shared/battle.js';
 import { Who, Avatar, fmt, Empty, Tabs, downloadFile, csv, useStored } from '../ui.jsx';
 import { ScoringGrid, Results } from './Showcase.jsx';
@@ -35,17 +35,6 @@ export function BattleResults({ state, catId, canEdit, dispatch }) {
 }
 
 // ---------------- Qualify & build bracket ----------------
-function autoPick(rows, cat, n) {
-  if (!isAssignedAudition(cat)) return rows.slice(0, n).map((r) => r.participant.id);
-  // Best of each judge's group, taking turns: 1st of every judge, then 2nd of every judge, ...
-  const groups = (cat.judgeIds || []).map((j) => rows.filter((r) => r.group === j));
-  const out = [];
-  for (let i = 0; out.length < n && groups.some((g) => g[i]); i++) {
-    for (const g of groups) if (g[i] && out.length < n) out.push(g[i].participant.id);
-  }
-  return out;
-}
-
 function Qualify({ state, cat, canEdit, dispatch }) {
   const rows = showcaseRanking(state, cat.id);
   const byId = Object.fromEntries(rows.map((r) => [r.participant.id, r]));
@@ -53,6 +42,7 @@ function Qualify({ state, cat, canEdit, dispatch }) {
   const [size, setSize] = useState(built?.size || SIZES.filter((s) => s <= rows.length).pop() || 2);
   const [pairing, setPairing] = useState(built?.pairing || 'standard');
   const [seeds, setSeeds] = useState(built?.seeds || []);
+  const [open, setOpen] = useState(null); // dancers auto-pick could not separate: { contenders, spots }
   const assigned = isAssignedAudition(cat);
 
   if (!rows.length) return <Empty>Add dancers in Setup first.</Empty>;
@@ -70,6 +60,15 @@ function Qualify({ state, cat, canEdit, dispatch }) {
   const changed = JSON.stringify(built?.seeds) !== JSON.stringify(seeds) || built?.pairing !== pairing;
   const hasResults = Object.keys(cat.results || {}).length > 0;
 
+  function auto() {
+    const r = pickQualifiers(rows, cat, size);
+    setSeeds(r.picked);
+    setOpen(r.contenders.length ? { contenders: r.contenders, size } : null);
+  }
+  function removeBracket() {
+    if (!confirm('Remove the bracket? All battle results and votes in it will be cleared. Audition scores stay.')) return;
+    dispatch('entity.patch', { coll: 'categories', id: cat.id, patch: { bracket: null, results: {}, live: null } });
+  }
   function build() {
     if (built && hasResults && !confirm('Rebuild the bracket? All battle results and votes so far will be cleared.')) return;
     dispatch('entity.patch', { coll: 'categories', id: cat.id, patch: { bracket: { id: newId('bk'), size, pairing, seeds }, results: {}, live: null } });
@@ -98,15 +97,18 @@ function Qualify({ state, cat, canEdit, dispatch }) {
               {SIZES.map((s) => <option key={s} value={s} disabled={s > rows.length}>{s === 2 ? 'Final only (2)' : `Top ${s}`}</option>)}
             </select>
           </label>
-          <button className="btn" onClick={() => setSeeds(autoPick(rows, cat, size))}>Auto-pick top {size}{assigned ? ' (best of each judge)' : ''}</button>
-          <button className="btn" onClick={() => setSeeds([])}>Clear</button>
+          <button className="btn" onClick={auto}>Auto-pick top {size}{assigned ? ' (best of each judge)' : ''}</button>
+          <button className="btn" onClick={() => { setSeeds([]); setOpen(null); }}>Clear</button>
         </div>
+        {open && open.size === size && seeds.length < size && (
+          <div className="stat warn">⚠ {open.contenders.map((id) => name(state, id)).join(', ')} can't be separated by score, and {size - seeds.length === 1 ? 'only 1 place is' : `only ${size - seeds.length} places are`} left. Tick who advances, or let them battle it out first.</div>
+        )}
         <p className="muted small">Tick the dancers who advance. Audition scores are a guide; you decide.</p>
         {groups.map(([label, list]) => (
           <div key={label} className="stack">
             {label && <h3>{label}</h3>}
             {list.map((r) => (
-              <label key={r.participant.id} className={`row gap pick ${seeds.includes(r.participant.id) ? 'picked' : ''}`}>
+              <label key={r.participant.id} className={`row gap pick ${seeds.includes(r.participant.id) ? 'picked' : ''} ${open?.contenders.includes(r.participant.id) && seeds.length < size ? 'contender' : ''}`}>
                 <input type="checkbox" checked={seeds.includes(r.participant.id)} onChange={() => toggle(r.participant.id)} />
                 <span className="muted rank-sm">{assigned ? list.indexOf(r) + 1 : r.rank}.</span>
                 <Who p={r.participant} size={28} />
@@ -153,6 +155,7 @@ function Qualify({ state, cat, canEdit, dispatch }) {
         <button className="btn primary big" disabled={seeds.length !== size || (built && !changed)} onClick={build}>
           {built ? (changed ? 'Rebuild bracket' : 'Bracket built ✓') : `Build Top ${size} bracket`}
         </button>
+        {built && <button className="btn small danger" onClick={removeBracket}>Remove bracket</button>}
         {seeds.length !== size && <div className="warn small">Pick exactly {size} dancers ({seeds.length} picked).</div>}
       </section>
     </div>

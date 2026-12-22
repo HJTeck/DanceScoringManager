@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSync } from '../sync.js';
 import { Who, Avatar, Empty, fmt, sortedEvents, eventCategories, useStored } from '../ui.jsx';
-import { showcaseRanking, participantsOf } from '../../../shared/scoring.js';
+import { participantsOf } from '../../../shared/scoring.js';
 import { deriveBracket, nextMatch, deriveSmoke } from '../../../shared/battle.js';
 import { BracketTree } from '../views/Battle.jsx';
 import { useTimer, clock } from '../views/Smoke.jsx';
@@ -62,6 +62,9 @@ export default function PublicPage() {
   );
 }
 
+// Totals are worked out by the hub/cloud; individual judges' scores are never sent here.
+const rankingOf = (state, cat) => (state.rankings?.[cat.id] || []).map((r) => ({ ...r, participant: state.participants[r.id] })).filter((r) => r.participant);
+
 function NowNext({ state, cat }) {
   const order = participantsOf(state, cat.id);
   const cur = state.participants[cat.stage?.currentId];
@@ -90,7 +93,7 @@ function PublicShowcase({ state, cat }) {
       </>
     );
   }
-  const rows = showcaseRanking(state, cat.id);
+  const rows = rankingOf(state, cat);
   return (
     <div className="table-wrap">
       <table className="grid results">
@@ -128,7 +131,7 @@ function PublicBattle({ state, cat }) {
   const br = deriveBracket(cat);
   const liveM = cat.live?.matchId && br.matches[cat.live.matchId];
   const m = liveM && !liveM.winner ? liveM : nextMatch(br);
-  const audition = cat.public === 'results' ? showcaseRanking(state, cat.id) : [];
+  const audition = cat.public === 'results' ? rankingOf(state, cat) : [];
   return (
     <>
       {br.champion && <div className="champion">🏆 Champion: <b>{state.participants[br.champion]?.name}</b></div>}

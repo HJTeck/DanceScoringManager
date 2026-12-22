@@ -100,6 +100,7 @@ export function SmokeRun({ state, catId, canEdit, dispatch }) {
           <div className="row wrap gap">
             <button className="btn small" disabled={!sm.history.length && !sm.finished} onClick={() => confirm('Undo the last result?') && dispatch('smoke.undo', { categoryId: cat.id })}>Undo last result</button>
             <button className="btn small danger" onClick={() => confirm('Restart 7 to Smoke from zero? All points are cleared.') && dispatch('smoke.set', { categoryId: cat.id, start: { id: newId('sm'), queue: parts.map((p) => p.id) } })}>Restart</button>
+            <button className="btn small danger" onClick={() => confirm('Go back to "not started"? All points are cleared, and you can change the dancer list in Setup.') && dispatch('smoke.set', { categoryId: cat.id, clear: true })}>Back to not started</button>
           </div>
         )}
       </section>
