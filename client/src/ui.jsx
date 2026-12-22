@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { countryName, fromText } from '../../shared/countries.js';
 
 export function fmt(n) {
   if (n === undefined || n === null || n === '') return '–';
@@ -70,6 +71,18 @@ export function Avatar({ p, size = 40 }) {
   return <div className="avatar placeholder" style={{ width: size, height: size, fontSize: size * 0.4 }}>{p?.number ?? '?'}</div>;
 }
 
+// Country flag picture; nothing if the dancer has no country.
+export function Flag({ p }) {
+  const name = countryName(p);
+  return name ? <img className="flag" src={`/flags/${p.country}.svg`} alt={name} title={name} /> : null;
+}
+
+// Flag, country name and state / crew on one line.
+export function From({ p }) {
+  const text = fromText(p);
+  return text ? <><Flag p={p} />{text}</> : null;
+}
+
 export function Who({ p, size = 40 }) {
   if (!p) return null;
   return (
@@ -77,7 +90,7 @@ export function Who({ p, size = 40 }) {
       <Avatar p={p} size={size} />
       <div>
         <div className="who-name"><span className="num">#{p.number}</span> {p.name}</div>
-        {p.crew && <div className="muted small">{p.crew}</div>}
+        {fromText(p) && <div className="muted small"><From p={p} /></div>}
       </div>
     </div>
   );

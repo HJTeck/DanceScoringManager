@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSync } from '../sync.js';
-import { Who, Avatar, Empty, fmt, sortedEvents, eventCategories, useStored } from '../ui.jsx';
+import { Who, Flag, From, Avatar, Empty, fmt, sortedEvents, eventCategories, useStored } from '../ui.jsx';
 import { participantsOf } from '../../../shared/scoring.js';
 import { deriveBracket, nextMatch, deriveSmoke } from '../../../shared/battle.js';
 import { BracketTree } from '../views/Battle.jsx';
@@ -119,9 +119,9 @@ function Versus({ state, m, label }) {
     <div className="pub-vs card">
       <div className="muted small">{label}</div>
       <div className="pub-vs-row">
-        <div className="pub-vs-side"><Avatar p={A} size={64} /><b>{A?.name}</b></div>
+        <div className="pub-vs-side"><Avatar p={A} size={64} /><b>{A?.name}</b><span className="muted small"><From p={A} /></span></div>
         <div className="pub-vs-mid">VS</div>
-        <div className="pub-vs-side"><Avatar p={B} size={64} /><b>{B?.name}</b></div>
+        <div className="pub-vs-side"><Avatar p={B} size={64} /><b>{B?.name}</b><span className="muted small"><From p={B} /></span></div>
       </div>
     </div>
   );
@@ -134,7 +134,7 @@ function PublicBattle({ state, cat }) {
   const audition = cat.public === 'results' ? rankingOf(state, cat) : [];
   return (
     <>
-      {br.champion && <div className="champion">🏆 Champion: <b>{state.participants[br.champion]?.name}</b></div>}
+      {br.champion && <div className="champion">🏆 Champion: <b><Flag p={state.participants[br.champion]} />{state.participants[br.champion]?.name}</b></div>}
       {m && <Versus state={state} m={m} label={liveM && !liveM.winner ? 'BATTLING NOW' : 'NEXT BATTLE'} />}
       {br.rounds.length ? <div className="bracket-scroll"><BracketTree state={state} cat={cat} /></div> : (
         <>
@@ -173,7 +173,7 @@ function PublicSmoke({ state, cat }) {
   }
   return (
     <>
-      {sm.champion && <div className="champion">🏆 Champion: <b>{state.participants[sm.champion]?.name}</b></div>}
+      {sm.champion && <div className="champion">🏆 Champion: <b><Flag p={state.participants[sm.champion]} />{state.participants[sm.champion]?.name}</b></div>}
       {!sm.champion && remaining !== null && <div className="pub-timer">{clock(remaining)}</div>}
       {sm.current && <Versus state={state} m={sm.current} label={`BATTLE ${sm.current.index + 1}`} />}
       <div className="table-wrap">

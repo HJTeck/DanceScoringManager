@@ -1,7 +1,8 @@
 // What the LED screen shows. Pure function of state, so the admin can preview it exactly.
 import React, { useEffect, useState } from 'react';
 import { showcaseRanking, participantsOf } from '../../../shared/scoring.js';
-import { fmt } from '../ui.jsx';
+import { fmt, Flag, From } from '../ui.jsx';
+import { fromText } from '../../../shared/countries.js';
 import { deriveBracket, tally, nextMatch } from '../../../shared/battle.js';
 import { BracketTree } from './Battle.jsx';
 import { SmokeScreen } from './Smoke.jsx';
@@ -43,7 +44,7 @@ function Ranking({ state, cat, d }) {
               {visible ? (
                 <>
                   <Photo p={r.participant} className="small" />
-                  <div className="scr-name">{r.participant.name}<div className="scr-sub">{r.participant.crew}</div></div>
+                  <div className="scr-name">{r.participant.name}<div className="scr-sub"><From p={r.participant} /></div></div>
                   {d.showScores !== false && <div className="scr-score">{fmt(r.total)}</div>}
                 </>
               ) : <div className="scr-name scr-muted">? ? ?</div>}
@@ -68,10 +69,10 @@ function Stage({ state, cat }) {
           <div className="scr-label">NOW PERFORMING</div>
           <Photo p={cur} className="big" />
           <div className="scr-big-name">{cur.name}</div>
-          <div className="scr-sub">#{cur.number}{cur.crew ? ` · ${cur.crew}` : ''}</div>
+          <div className="scr-sub">#{cur.number}{fromText(cur) && <> · <From p={cur} /></>}</div>
         </div>
       ) : <div className="scr-center scr-muted">Starting soon</div>}
-      {next && <div className="scr-next">UP NEXT: <b>#{next.number} {next.name}</b></div>}
+      {next && <div className="scr-next">UP NEXT: <b>#{next.number} <Flag p={next} />{next.name}</b></div>}
     </div>
   );
 }
@@ -89,7 +90,7 @@ function LiveBattle({ state, cat }) {
     <div className={`scr-side ${m.winner && m.winner === id ? 'scr-win' : m.winner ? 'scr-lose' : ''}`}>
       <Photo p={p} className="big" />
       <div className="scr-big-name">{p?.name}</div>
-      <div className="scr-sub">#{p?.number}{p?.crew ? ` · ${p.crew}` : ''}</div>
+      <div className="scr-sub">#{p?.number}{fromText(p) && <> · <From p={p} /></>}</div>
       {revealed && <div className="scr-votes">{count}</div>}
     </div>
   );
@@ -111,7 +112,7 @@ function BattleListScreen({ state, cat }) {
   const cur = (cat.live && br.matches[cat.live.matchId]) || nextMatch(br);
   const round = br.rounds[cur ? cur.round : br.rounds.length - 1];
   if (!round) return <div className="scr-center scr-muted">No bracket yet</div>;
-  const nm = (id) => (id ? state.participants[id]?.name : 'TBD');
+  const nm = (id) => (id ? <><Flag p={state.participants[id]} />{state.participants[id]?.name}</> : 'TBD');
   return (
     <div className="scr-ranking">
       <div className="scr-heading">{cat.name} · {round.name}</div>
@@ -141,7 +142,7 @@ function Qualifiers({ state, cat }) {
           <div key={id} className="scr-row shown pop" style={{ animationDelay: `${i * 0.06}s` }}>
             <div className="scr-rank">{i + 1}</div>
             <Photo p={state.participants[id]} className="small" />
-            <div className="scr-name">{state.participants[id]?.name}</div>
+            <div className="scr-name"><Flag p={state.participants[id]} />{state.participants[id]?.name}</div>
           </div>
         ))}
       </div>

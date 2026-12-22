@@ -4,7 +4,7 @@ import { newId } from '../../../shared/model.js';
 import { participantsOf } from '../../../shared/scoring.js';
 import { deriveSmoke, tally, timerRemaining, MAX_EXTENSIONS, voteKey } from '../../../shared/battle.js';
 import { hubNow } from '../sync.js';
-import { Who, Avatar, Empty, downloadFile, csv } from '../ui.jsx';
+import { Who, Flag, From, Avatar, Empty, downloadFile, csv } from '../ui.jsx';
 import { VoteTable } from './Battle.jsx';
 
 const label = (state, id) => (id ? `#${state.participants[id]?.number} ${state.participants[id]?.name}` : '—');
@@ -134,9 +134,9 @@ function SmokeLive({ state, cat, sm, canEdit, dispatch }) {
         {live && <span className={`badge ${attempt ? 'warn' : 'live'}`}>{attempt ? 'EXTENSION' : 'VOTING ' + (live.open ? 'OPEN' : 'CLOSED')}</span>}
       </div>
       <div className="vs-big">
-        <div className="side"><Avatar p={state.participants[m.a]} size={72} /><b>{label(state, m.a)}</b><span className="muted small">{sm.points[m.a]} pts · staying on</span><span className="count">{t.a}</span></div>
+        <div className="side"><Avatar p={state.participants[m.a]} size={72} /><b><Flag p={state.participants[m.a]} />{label(state, m.a)}</b><span className="muted small">{sm.points[m.a]} pts · staying on</span><span className="count">{t.a}</span></div>
         <div className="vs">VS<div className="muted small">tie {t.tie}</div></div>
-        <div className="side"><Avatar p={state.participants[m.b]} size={72} /><b>{label(state, m.b)}</b><span className="muted small">{sm.points[m.b]} pts · challenger</span><span className="count">{t.b}</span></div>
+        <div className="side"><Avatar p={state.participants[m.b]} size={72} /><b><Flag p={state.participants[m.b]} />{label(state, m.b)}</b><span className="muted small">{sm.points[m.b]} pts · challenger</span><span className="count">{t.b}</span></div>
       </div>
       {!live ? (
         canEdit ? <button className="btn primary big" onClick={() => setLive({ matchId: m.id, attempt: 0, open: true, revealed: false })}>Open voting for this battle</button>
@@ -246,6 +246,7 @@ export function SmokeScreen({ state, cat }) {
         <div className="scr-label">{cat.name.toUpperCase()} CHAMPION</div>
         {p?.photo ? <img className="scr-photo big" src={p.photo} alt="" /> : <div className="scr-photo big placeholder">#{p?.number}</div>}
         <div className="scr-big-name scr-gold">{p?.name}</div>
+        <div className="scr-sub"><From p={p} /></div>
         <div className="scr-sub">{sm.points[sm.champion]} points</div>
       </div>
     );
@@ -264,14 +265,14 @@ export function SmokeScreen({ state, cat }) {
       </div>
       <div className="scr-smoke-body">
         <div className="scr-smoke-battle fade-in" key={m.id + (live?.attempt || 0)}>
-          <div className="scr-side"><ScrPhoto p={A} /><div className="scr-mid-name">{A?.name}</div><div className="scr-sub">{sm.points[m.a]} pts</div>{live?.revealed && <div className="scr-votes">{t.a}</div>}</div>
+          <div className="scr-side"><ScrPhoto p={A} /><div className="scr-mid-name">{A?.name}</div><div className="scr-sub"><From p={A} /></div><div className="scr-sub">{sm.points[m.a]} pts</div>{live?.revealed && <div className="scr-votes">{t.a}</div>}</div>
           <div className="scr-vs">VS{live?.attempt ? <div className="scr-sub">EXTENSION</div> : null}</div>
-          <div className="scr-side"><ScrPhoto p={B} /><div className="scr-mid-name">{B?.name}</div><div className="scr-sub">{sm.points[m.b]} pts</div>{live?.revealed && <div className="scr-votes">{t.b}</div>}</div>
+          <div className="scr-side"><ScrPhoto p={B} /><div className="scr-mid-name">{B?.name}</div><div className="scr-sub"><From p={B} /></div><div className="scr-sub">{sm.points[m.b]} pts</div>{live?.revealed && <div className="scr-votes">{t.b}</div>}</div>
         </div>
         <div className="scr-points">
           {sm.standings.map((x) => (
             <div key={x.id} className={`scr-pt-row ${x.id === m.a || x.id === m.b ? 'battling' : ''}`}>
-              <span className="scr-pt-name">{state.participants[x.id]?.name}</span>
+              <span className="scr-pt-name"><Flag p={state.participants[x.id]} />{state.participants[x.id]?.name}</span>
               <Pips n={x.points} target={sm.target} />
             </div>
           ))}

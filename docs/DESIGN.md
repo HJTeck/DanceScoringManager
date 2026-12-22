@@ -85,6 +85,11 @@ Participant photos shown when available.
 - Locked categories refuse changes to criteria, judges and dancers. Dancers in a bracket or smoke
   queue can't be deleted. These rules live in `protectResults()` in `shared/model.js`.
 
+## State or country
+- Each dancer has a free-text state / crew and an optional `country` (a code from `shared/countries.js`).
+- Flags are SVG files in `client/public/flags` (from flag-icons, MIT), so they work offline and on
+  Windows, which can't draw flag emoji.
+
 ## Build phases
 1. Hub, sync engine, roles, QR join  ✓
 2. Showcase: setup, judging, admin grid with checks, ranking, reveal, export  ✓

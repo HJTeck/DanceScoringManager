@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSync } from '../sync.js';
 import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge, judgesForParticipant, mayFollowStage } from '../../../shared/scoring.js';
 import { deriveBracket, deriveSmoke, voteKey, canVote } from '../../../shared/battle.js';
-import { TopBar, Tabs, Toasts, Loading, useStored, Who, Avatar, fmt, Empty } from '../ui.jsx';
+import { TopBar, Tabs, Toasts, Loading, useStored, Who, Flag, Avatar, fmt, Empty } from '../ui.jsx';
 
 function CriterionInput({ crit, value, step, disabled, onCommit }) {
   const [text, setText] = useState(value ?? '');
@@ -271,11 +271,11 @@ function VotePanel({ state, cat, me, dispatch }) {
         : !open ? <div className="banner locked">Voting is closed</div> : null}
       <div className="vote-buttons">
         <button className={`vote-btn ${mine === m.a ? 'chosen' : ''}`} disabled={!open} onClick={() => vote(m.a)}>
-          <Avatar p={A} size={84} /><span className="num">#{A?.number}</span><span className="vote-name">{A?.name}</span>
+          <Avatar p={A} size={84} /><span className="num">#{A?.number}</span><span className="vote-name"><Flag p={A} />{A?.name}</span>
         </button>
         <button className={`vote-btn tie ${mine === 'tie' ? 'chosen' : ''}`} disabled={!open} onClick={() => vote('tie')}>TIE</button>
         <button className={`vote-btn ${mine === m.b ? 'chosen' : ''}`} disabled={!open} onClick={() => vote(m.b)}>
-          <Avatar p={B} size={84} /><span className="num">#{B?.number}</span><span className="vote-name">{B?.name}</span>
+          <Avatar p={B} size={84} /><span className="num">#{B?.number}</span><span className="vote-name"><Flag p={B} />{B?.name}</span>
         </button>
       </div>
       <div className="muted center-text">{mine === undefined ? 'Tap your choice. You can change it until voting closes.' : `Your vote: ${mine === 'tie' ? 'TIE' : state.participants[mine]?.name} ✓`}</div>

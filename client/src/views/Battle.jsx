@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { newId } from '../../../shared/model.js';
 import { showcaseRanking, isAssignedAudition, pickQualifiers } from '../../../shared/scoring.js';
 import { deriveBracket, nextMatch, tally, bracketSlots, standardOrder, MAX_EXTENSIONS } from '../../../shared/battle.js';
-import { Who, Avatar, fmt, Empty, Tabs, downloadFile, csv, useStored } from '../ui.jsx';
+import { Who, Flag, Avatar, fmt, Empty, Tabs, downloadFile, csv, useStored } from '../ui.jsx';
 import { ScoringGrid, Results } from './Showcase.jsx';
 
 const SIZES = [2, 4, 8, 16, 32, 64];
@@ -232,9 +232,9 @@ function LivePanel({ state, cat, m, br, canEdit, dispatch }) {
         <span className={`badge ${attempt ? 'warn' : 'live'}`}>{attempt ? 'EXTENSION' : 'MAIN ROUND'}</span>
       </div>
       <div className="vs-big">
-        <div className={`side ${m.winner && m.winner === m.a ? 'win' : ''}`}><Avatar p={state.participants[m.a]} size={72} /><b>{name(state, m.a)}</b><span className="count">{t.a}</span></div>
+        <div className={`side ${m.winner && m.winner === m.a ? 'win' : ''}`}><Avatar p={state.participants[m.a]} size={72} /><b><Flag p={state.participants[m.a]} />{name(state, m.a)}</b><span className="count">{t.a}</span></div>
         <div className="vs">VS<div className="muted small">tie {t.tie}</div></div>
-        <div className={`side ${m.winner && m.winner === m.b ? 'win' : ''}`}><Avatar p={state.participants[m.b]} size={72} /><b>{name(state, m.b)}</b><span className="count">{t.b}</span></div>
+        <div className={`side ${m.winner && m.winner === m.b ? 'win' : ''}`}><Avatar p={state.participants[m.b]} size={72} /><b><Flag p={state.participants[m.b]} />{name(state, m.b)}</b><span className="count">{t.b}</span></div>
       </div>
 
       <VoteTable state={state} cat={cat} m={m} t={t} canEdit={canEdit} vote={vote} />
@@ -312,7 +312,7 @@ export function BracketTree({ state, cat, big = false }) {
               <div key={m.id} className={`b-match ${cat.live?.matchId === m.id ? 'live' : ''}`}>
                 {[m.a, m.b].map((id, k) => (
                   <div key={k} className={`b-slot ${m.winner && m.winner === id ? 'win' : m.winner ? 'lose' : ''}`}>
-                    {id ? <><span className="num">#{state.participants[id]?.number}</span> {state.participants[id]?.name}</> : <span className="muted">—</span>}
+                    {id ? <><span className="num">#{state.participants[id]?.number}</span> <Flag p={state.participants[id]} />{state.participants[id]?.name}</> : <span className="muted">—</span>}
                   </div>
                 ))}
               </div>
@@ -322,7 +322,7 @@ export function BracketTree({ state, cat, big = false }) {
       ))}
       <div className="b-round champ">
         <div className="b-title">Champion</div>
-        <div className="b-matches"><div className="b-match"><div className="b-slot win">{br.champion ? `🏆 ${state.participants[br.champion]?.name}` : '—'}</div></div></div>
+        <div className="b-matches"><div className="b-match"><div className="b-slot win">{br.champion ? <>🏆 <Flag p={state.participants[br.champion]} />{state.participants[br.champion]?.name}</> : '—'}</div></div></div>
       </div>
     </div>
   );

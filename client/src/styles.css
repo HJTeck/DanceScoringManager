@@ -340,3 +340,12 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
   .judge-list .judge-item { flex: 0 0 auto; width: auto; min-height: 58px; }
   .judge-list .judge-item .grow { white-space: nowrap; }
 }
+
+/* ---------- country flags ---------- */
+.flag { height: .95em; width: auto; aspect-ratio: 4 / 3; vertical-align: -0.12em; margin-right: .4em; border-radius: 2px; box-shadow: 0 0 0 1px #ffffff30; }
+.country-pick { display: inline-flex; align-items: center; gap: 8px; } .country-pick .flag { height: 18px; margin: 0; }
+.country-pick .country-select { width: 170px; }
+/* Names must stay readable: wrap the row rather than squeeze them. */
+.participant-row { flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--line, #ffffff14); }
+.participant-row input:not(.num-input):not([type=file]) { flex: 1 1 150px; min-width: 120px; }
+.scr-side .scr-sub, .scr-now .scr-sub { font-size: 1.15em; opacity: .9; } /* readable from the audience */

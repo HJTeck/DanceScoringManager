@@ -1,5 +1,6 @@
 // Showcase views shared by Admin (editable) and Monitor (read-only).
 import React, { useState } from 'react';
+import { countryName } from '../../../shared/countries.js';
 import { participantsOf, judgesOf, judgeSheet, maxTotalPerJudge, scoringChecks, showcaseRanking } from '../../../shared/scoring.js';
 import { Who, fmt, Empty, downloadFile, csv } from '../ui.jsx';
 
@@ -146,18 +147,18 @@ export function Results({ state, catId, canEdit, dispatch }) {
   const baseName = `${ev?.name || 'event'} - ${cat.name}`.replace(/[\\/:*?"<>|]/g, '');
 
   function exportSummary() {
-    const head = ['Rank', 'No.', 'Name', 'Crew', ...judges.map((j) => j.name), 'Total', 'Note'];
-    const body = rows.map((r) => [r.rank, r.participant.number, r.participant.name, r.participant.crew || '',
+    const head = ['Rank', 'No.', 'Name', 'Crew / state', 'Country', ...judges.map((j) => j.name), 'Total', 'Note'];
+    const body = rows.map((r) => [r.rank, r.participant.number, r.participant.name, r.participant.crew || '', countryName(r.participant),
       ...judges.map((j) => (r.perJudge[j.id] ? fmt(r.perJudge[j.id].total) : '')), fmt(r.total), [r.tie && 'TIE', !r.complete && 'incomplete'].filter(Boolean).join(' ')]);
     downloadFile(`${baseName} - ranking.csv`, csv([head, ...body]));
   }
   function exportDetail() {
-    const head = ['Rank', 'No.', 'Name', 'Crew', 'Judge', ...cat.criteria.map((k) => `${k.name} (/${k.max})`), 'Judge total'];
+    const head = ['Rank', 'No.', 'Name', 'Crew / state', 'Country', 'Judge', ...cat.criteria.map((k) => `${k.name} (/${k.max})`), 'Judge total'];
     const body = [];
     for (const r of rows) for (const j of judges) {
       const sh = r.perJudge[j.id];
       if (!sh) continue;
-      body.push([r.rank, r.participant.number, r.participant.name, r.participant.crew || '', j.name, ...cat.criteria.map((k) => fmt(sh.values[k.id])), fmt(sh.total)]);
+      body.push([r.rank, r.participant.number, r.participant.name, r.participant.crew || '', countryName(r.participant), j.name, ...cat.criteria.map((k) => fmt(sh.values[k.id])), fmt(sh.total)]);
     }
     downloadFile(`${baseName} - detailed scores.csv`, csv([head, ...body]));
   }

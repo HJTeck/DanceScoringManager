@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { newId } from '../../../shared/model.js';
 import { participantsOf } from '../../../shared/scoring.js';
 import { parseRoster, duplicateNumbers } from '../../../shared/roster.js';
+import { COUNTRIES, NEARBY } from '../../../shared/countries.js';
 import { uploadImage } from '../sync.js';
-import { Avatar, eventCategories, Empty } from '../ui.jsx';
+import { Avatar, eventCategories, Empty, Flag } from '../ui.jsx';
 
 const TYPES = [
   ['showcase', 'Showcase (judges score criteria)'],
@@ -16,6 +17,17 @@ const today = () => {
   const d = new Date();
   return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+
+const countryOption = (c) => <option key={c} value={c}>{COUNTRIES[c]}</option>;
+function CountrySelect({ value, onChange }) {
+  return (
+    <select className="country-select" value={value || ''} title="Country (shows the flag)" onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">No country flag</option>
+      <optgroup label="Nearby">{NEARBY.map(countryOption)}</optgroup>
+      <optgroup label="All countries">{Object.keys(COUNTRIES).filter((c) => !NEARBY.includes(c)).map(countryOption)}</optgroup>
+    </select>
+  );
+}
 
 // Text field that saves when you leave it (avoids one change per key press).
 function Field({ value, onSave, ...rest }) {
@@ -141,12 +153,15 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
 
   function addParticipants(text) {
     let order = parts.map((p) => p.id);
-    for (const row of parseRoster(text, parts.map((p) => p.number))) {
+    const unknown = [];
+    for (const { unknownCountry, ...row } of parseRoster(text, parts.map((p) => p.number))) {
       const id = newId('p_');
       if (dispatch('entity.put', { coll: 'participants', id, value: { categoryId: cat.id, ...row } })) return;
       order = [...order, id];
+      if (unknownCountry) unknown.push(`${row.name}: "${unknownCountry}"`);
     }
     set({ order });
+    if (unknown.length) alert(`Everyone was added, but these countries were not recognised:\n\n${unknown.join('\n')}\n\nPick the country from the list next to each name.`);
   }
 
   function move(i, d) {
@@ -242,7 +257,8 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
           <Avatar p={p} size={36} />
           <Field className={`num-input ${dupNums.has(Number(p.number)) ? 'dup' : ''}`} type="number" value={p.number} title="Number" onSave={(v) => patch('participants', p.id, { number: Number(v) })} />
           <Field value={p.name} placeholder="Name" onSave={(v) => patch('participants', p.id, { name: v })} />
-          <Field value={p.crew} placeholder="Crew / city" onSave={(v) => patch('participants', p.id, { crew: v })} />
+          <Field value={p.crew} placeholder="State / crew" onSave={(v) => patch('participants', p.id, { crew: v })} />
+          <span className="country-pick"><Flag p={p} /><CountrySelect value={p.country} onChange={(v) => patch('participants', p.id, { country: v })} /></span>
           {cat.type === 'battle' && cat.auditionMode === 'assigned' && (
             <select value={p.auditionJudgeId || ''} title="Audition judge" onChange={(e) => patch('participants', p.id, { auditionJudgeId: e.target.value || null })}>
               <option value="">No judge</option>
@@ -253,10 +269,10 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
           <button className="btn small icon" title="Delete" onClick={() => del('participants', p.id, p.name)}>✕</button>
         </div>
       ))}
-      <textarea rows={4} placeholder={'Add participants, one per line:\nnumber, name, crew   (e.g. "1, Jane Lee, Kuala Lumpur")\nor just the name (numbers are given automatically)'} value={bulk} onChange={(e) => setBulk(e.target.value)} />
+      <textarea rows={6} placeholder={'Add participants, one per line:\nnumber, name, state or crew, country\n  1, Jane Lee, Penang\n  2, Yuki, Japan\n  3, Min-ho, Soul Crew, South Korea\nor just the name (numbers are given automatically)'} value={bulk} onChange={(e) => setBulk(e.target.value)} />
       <div className="row gap">
         <button className="btn primary" disabled={!bulk.trim() || cat.locked} onClick={() => { addParticipants(bulk); setBulk(''); }}>Add participants</button>
-        <span className="muted small">Tip: paste straight from Excel (columns: number, name, crew).</span>
+        <span className="muted small">Tip: paste straight from Excel (columns: number, name, state or crew, country). Country names are turned into flags.</span>
       </div>
     </section>
   );

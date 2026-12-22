@@ -3,7 +3,7 @@ import { deriveBracket, deriveSmoke } from './battle.js';
 
 const ONE = { events: 'event', judges: 'judge', categories: 'category', participants: 'dancer' };
 const FIELD = {
-  name: 'name', date: 'date', logo: 'logo', crew: 'crew', number: 'number', photo: 'photo', order: 'running order', step: 'score steps',
+  name: 'name', date: 'date', logo: 'logo', crew: 'state / crew', country: 'country', number: 'number', photo: 'photo', order: 'running order', step: 'score steps',
   criteria: 'criteria', judgeIds: 'judges', type: 'format', auditionMode: 'audition judging', auditionJudgeId: 'audition judge',
   tiebreak: 'tie order', pointsToWin: 'points to win', timeLimitMin: 'time limit',
 };
