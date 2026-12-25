@@ -5,6 +5,7 @@ import { showcaseRanking } from '../../../shared/scoring.js';
 import { describeOp } from '../../../shared/history.js';
 import { ledTheme, screenMode } from '../../../shared/led.js';
 import { eventCategories, Select, Empty } from '../ui.jsx';
+import { useStage, StageButtons, NoJudge } from '../views/StageControl.jsx';
 
 const MODES = [
   ['logo', 'Logo / welcome'],
@@ -12,12 +13,13 @@ const MODES = [
   ['stage', 'Now performing'],
   ['ranking', 'Ranking (reveal)'],
   ['message', 'Custom message'],
+  ['audition', 'Battle audition'],
   ['bracket', 'Battle bracket'],
   ['battle', 'Battle live matchup'],
   ['smoke', '7 to Smoke board'],
 ];
 // Screens about one category, and the kind of category each is for.
-const CAT_TYPE = { stage: 'showcase', ranking: 'showcase', bracket: 'battle', battle: 'battle', smoke: 'smoke' };
+const CAT_TYPE = { stage: 'showcase', ranking: 'showcase', audition: 'battle', bracket: 'battle', battle: 'battle', smoke: 'smoke' };
 
 export function ScreenPreview({ state, event }) {
   return (
@@ -80,6 +82,22 @@ function LedLook({ d, cat, set, token }) {
   );
 }
 
+// Move the running order from here too, for events without an MC on the MC page.
+function StagePanel({ state, cat, dispatch }) {
+  const stage = useStage(state, cat, dispatch);
+  const { groups, at, together, now, next, noJudge } = stage;
+  const names = (list) => list.map((p) => `#${p.number} ${p.name}`).join(', ');
+  return (
+    <div className="stack reveal-box">
+      <div>On stage: <b>{names(now) || 'nobody yet'}</b>{at >= 0 && <span className="muted small"> ({together ? 'round ' : ''}{at + 1} of {groups.length})</span>}</div>
+      {next.length > 0 && <div className="muted small">Up next: {names(next)}</div>}
+      <StageButtons stage={stage} />
+      <NoJudge n={noJudge} />
+      {cat.type === 'battle' && <p className="muted small">{together ? 'Each judge scores their own dancer, so one dancer per judge performs together.' : 'The whole panel scores every dancer, so they perform one by one.'} Change this in Setup → "Audition judged by".</p>}
+    </div>
+  );
+}
+
 export function DisplayControl({ state, eventId, sync }) {
   const ev = state.events[eventId];
   if (!ev) return <Empty>Create an event first.</Empty>;
@@ -122,6 +140,8 @@ export function DisplayControl({ state, eventId, sync }) {
               options={options.map((c) => ({ value: c.id, label: c.name }))} />
           </label>
         )}
+        {['stage', 'audition'].includes(mode) && cat && <StagePanel state={state} cat={cat} dispatch={sync.dispatch} />}
+
         {mode === 'bracket' && <p className="muted small">Shows the whole bracket, from the first round to the final, and outlines the live battle. Vote counts appear beside the two names only when you press "Reveal votes on screen" in Scoring → Run battles.</p>}
 
         {mode === 'battle' && <p className="muted small">Shows the two dancers of the live battle, big. Votes appear only when you press "Reveal votes on screen" in Scoring → Run battles.</p>}

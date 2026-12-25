@@ -258,7 +258,9 @@ export function apply(s, op) {
     }
     case 'stage.set': {
       const cat = s.categories[p.categoryId];
-      return put(s, 'categories', cat.id, { ...cat, stage: { currentId: p.currentId ?? null, nextId: p.nextId ?? null } });
+      const ids = (list, one) => (Array.isArray(list) ? list : [one]).filter(Boolean);
+      const stage = { currentId: p.currentId ?? null, nextId: p.nextId ?? null, currentIds: ids(p.currentIds, p.currentId), nextIds: ids(p.nextIds, p.nextId) };
+      return put(s, 'categories', cat.id, { ...cat, stage });
     }
     case 'display.set': {
       const ev = s.events[p.eventId];

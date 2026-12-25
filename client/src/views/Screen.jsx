@@ -5,7 +5,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '@fontsource/barlow-condensed/500';
 import '@fontsource/barlow-condensed/600';
 import '../led.css';
-import { showcaseRanking, participantsOf } from '../../../shared/scoring.js';
+import { showcaseRanking, stageGroups, stageIds, isAssignedAudition, judgesForParticipant } from '../../../shared/scoring.js';
 import { fmt, Flag, From } from '../ui.jsx';
 import { fromText } from '../../../shared/countries.js';
 import { deriveBracket, deriveSmoke, tally, nextMatch } from '../../../shared/battle.js';
@@ -133,21 +133,42 @@ const Next = ({ people }) => (
   <div className="led-sheet led-next"><span>Up next</span>{people.map((p) => <Fit key={p.id} text={p.name}><Flag p={p} /></Fit>)}</div>
 );
 
-// ---------- showcase ----------
+// ---------- now performing: showcase and battle audition ----------
 
-function Stage({ state, cat, logo }) {
-  const order = participantsOf(state, cat.id);
-  const cur = state.participants[cat.stage?.currentId];
-  const at = cur ? order.findIndex((p) => p.id === cur.id) : -1;
-  const next = state.participants[cat.stage?.nextId ?? order[at + 1]?.id];
+// Several dancers at once, each in front of their own judge.
+function Together({ people, state, cat }) {
+  const judge = (p) => state.judges[judgesForParticipant(cat, p)[0]]?.name;
   return (
-    <div className="led">
-      <Head title={cat.name} sub={cur && at >= 0 ? `${at + 1} of ${order.length}` : null} logo={logo} />
-      {cur ? <One p={cur} tag="On stage" /> : <Poster title="Starting soon" />}
-      {next && <Next people={[next]} />}
+    <div className={`led-together ${people.some((p) => p.photo) ? 'photos' : ''}`} style={{ '--n': people.length }} key={people[0].id}>
+      {people.map((p) => (
+        <div key={p.id} className="led-sheet">
+          {judge(p) && <Fit className="led-tag" text={/^judge\b/i.test(judge(p)) ? judge(p) : `Judge ${judge(p)}`} />}
+          <Photo p={p} />
+          <Fit className="led-name" text={p.name} lines={2} />
+          <Line p={p} />
+        </div>
+      ))}
     </div>
   );
 }
+
+function Stage({ state, cat, logo }) {
+  const groups = stageGroups(state, cat);
+  const now = stageIds(cat).map((id) => state.participants[id]).filter(Boolean);
+  const at = groups.findIndex((g) => g.some((p) => now.includes(p)));
+  const next = groups[at + 1];
+  const together = isAssignedAudition(cat);
+  const place = at >= 0 ? `${together ? 'Round ' : ''}${at + 1} of ${groups.length}` : null;
+  return (
+    <div className="led">
+      <Head title={cat.name} sub={[cat.type === 'battle' && 'Audition', place].filter(Boolean).join(' · ')} logo={logo} />
+      {!now.length ? <Poster title="Starting soon" /> : together ? <Together people={now} state={state} cat={cat} /> : <One p={now[0]} tag="On stage" />}
+      {next && <Next people={next} />}
+    </div>
+  );
+}
+
+// ---------- showcase results ----------
 
 function Ranking({ state, cat, d, logo }) {
   const rows = showcaseRanking(state, cat.id);
@@ -333,7 +354,7 @@ function Slides({ slides, seconds }) {
   return <img key={slides[i % slides.length]} className="led-slide" src={slides[i % slides.length]} alt="" />;
 }
 
-const BY_MODE = { ranking: Ranking, stage: Stage, smoke: Smoke, battle: LiveBattle, bracket: BracketBoard };
+const BY_MODE = { ranking: Ranking, stage: Stage, audition: Stage, smoke: Smoke, battle: LiveBattle, bracket: BracketBoard };
 
 export default function Screen({ state, event }) {
   const d = event?.display || {};

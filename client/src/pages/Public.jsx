@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSync } from '../sync.js';
 import { Who, Flag, From, Avatar, Empty, fmt, sortedEvents, eventCategories, useStored } from '../ui.jsx';
-import { participantsOf } from '../../../shared/scoring.js';
+import { participantsOf, stageIds } from '../../../shared/scoring.js';
 import { deriveBracket, nextMatch, deriveSmoke } from '../../../shared/battle.js';
 import { BracketTree } from '../views/Battle.jsx';
 import { useTimer, clock } from '../views/Smoke.jsx';
@@ -67,14 +67,15 @@ const rankingOf = (state, cat) => (state.rankings?.[cat.id] || []).map((r) => ({
 
 function NowNext({ state, cat }) {
   const order = participantsOf(state, cat.id);
-  const cur = state.participants[cat.stage?.currentId];
-  const nextId = cat.stage?.nextId ?? (cur ? order[order.findIndex((p) => p.id === cur.id) + 1]?.id : null);
-  const next = state.participants[nextId];
-  if (!cur && !next) return null;
+  const find = (ids) => ids.map((id) => state.participants[id]).filter(Boolean);
+  const cur = find(stageIds(cat));
+  const nextIds = cat.stage?.nextIds ?? [cat.stage?.nextId ?? (cur.length ? order[order.indexOf(cur[0]) + 1]?.id : null)];
+  const next = find(nextIds);
+  if (!cur.length && !next.length) return null;
   return (
     <div className="pub-now card">
-      {cur && <div><div className="muted small">ON STAGE NOW</div><Who p={cur} size={48} /></div>}
-      {next && <div><div className="muted small">UP NEXT</div><Who p={next} size={36} /></div>}
+      {cur.length > 0 && <div><div className="muted small">ON STAGE NOW</div>{cur.map((p) => <Who key={p.id} p={p} size={48} />)}</div>}
+      {next.length > 0 && <div><div className="muted small">UP NEXT</div>{next.map((p) => <Who key={p.id} p={p} size={36} />)}</div>}
     </div>
   );
 }
@@ -87,7 +88,7 @@ function PublicShowcase({ state, cat }) {
         <NowNext state={state} cat={cat} />
         <h3>Running order</h3>
         <ol className="pub-list">
-          {order.map((p) => <li key={p.id} className={cat.stage?.currentId === p.id ? 'on-stage' : ''}><Who p={p} size={36} /></li>)}
+          {order.map((p) => <li key={p.id} className={stageIds(cat).includes(p.id) ? 'on-stage' : ''}><Who p={p} size={36} /></li>)}
         </ol>
         <p className="muted small">Scores will appear here once the organiser publishes the results.</p>
       </>
@@ -141,7 +142,7 @@ function PublicBattle({ state, cat }) {
           <NowNext state={state} cat={cat} />
           <p className="muted">Audition round. The bracket appears here once the qualifiers are picked.</p>
           <ol className="pub-list">
-            {participantsOf(state, cat.id).map((p) => <li key={p.id} className={cat.stage?.currentId === p.id ? 'on-stage' : ''}><Who p={p} size={32} /></li>)}
+            {participantsOf(state, cat.id).map((p) => <li key={p.id} className={stageIds(cat).includes(p.id) ? 'on-stage' : ''}><Who p={p} size={32} /></li>)}
           </ol>
         </>
       )}

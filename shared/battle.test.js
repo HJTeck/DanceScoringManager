@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState, apply, validate } from './model.js';
 import { standardOrder, deriveBracket, tally, nextMatch } from './battle.js';
-import { showcaseRanking } from './scoring.js';
+import { showcaseRanking, stageGroups, stageIds } from './scoring.js';
 
 let n = 0;
 const run = (s, type, payload, actor = { role: 'admin' }) => {
@@ -80,4 +80,20 @@ test('assigned audition: each dancer scored only by their judge', () => {
   s = sc('j2', 'p2', 9);
   const r = showcaseRanking(s, 'c');
   assert.deepEqual(r.slice(0, 2).map((x) => [x.participant.id, x.total, x.group]), [['p2', 9, 'j2'], ['p1', 8, 'j1']]);
+});
+
+test('audition running order: one by one for the panel, one dancer per judge when assigned', () => {
+  const people = [['p1', 'j1'], ['p2', 'j2'], ['p3', 'j3'], ['p4', 'j1'], ['p5', null], ['p6', 'j3'], ['p7', 'gone']];
+  let s = { ...emptyState(), categories: { c: { id: 'c', type: 'battle', judgeIds: ['j1', 'j2', 'j3'], order: people.map(([id]) => id) } } };
+  for (const [id, j] of people) s.participants[id] = { id, categoryId: 'c', name: id, auditionJudgeId: j };
+  const ids = () => stageGroups(s, s.categories.c).map((g) => g.map((p) => p.id));
+  assert.deepEqual(ids(), people.map(([id]) => [id]));
+  s = { ...s, categories: { c: { ...s.categories.c, auditionMode: 'assigned' } } };
+  assert.deepEqual(ids(), [['p1', 'p2', 'p3'], ['p4', 'p6'], ['p5'], ['p7']]); // no valid judge: last, alone
+  s = apply(s, { type: 'stage.set', payload: { categoryId: 'c', currentId: 'p1', nextId: 'p4', currentIds: ['p1', 'p2', 'p3'], nextIds: ['p4', 'p6'] } });
+  assert.deepEqual(stageIds(s.categories.c), ['p1', 'p2', 'p3']);
+  s = apply(s, { type: 'stage.set', payload: { categoryId: 'c', currentId: 'p4', nextId: null } }); // saved by an older version
+  assert.deepEqual(stageIds(s.categories.c), ['p4']);
+  assert.deepEqual(stageIds({ stage: { currentId: 'p2' } }), ['p2']);
+  assert.deepEqual(stageIds({}), []);
 });

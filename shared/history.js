@@ -60,7 +60,7 @@ export function describeOp(op, state) {
       if (p.start) return `${at}7 to Smoke started with ${p.start.queue.length} dancers`;
       if (p.finished) return `${at}finished, winner ${dancer(p.finished.winner)}`;
       return p.timer ? `${at}timer ${{ start: 'started', pause: 'paused', reset: 'reset' }[p.timer]}` : `${at}settings changed`;
-    case 'stage.set': return `${at}on stage: ${p.currentId ? dancer(p.currentId) : 'nobody'}`;
+    case 'stage.set': return `${at}on stage: ${(p.currentIds || [p.currentId]).filter(Boolean).map(dancer).join(', ') || 'nobody'}`;
     case 'display.set': {
       const label = (k, v) => ({
         mode: `showing "${v}"`, categoryId: `category ${state.categories[v]?.name || '–'}`, revealCount: `${v} places revealed`,

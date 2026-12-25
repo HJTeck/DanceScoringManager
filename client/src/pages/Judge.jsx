@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSync } from '../sync.js';
-import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge, judgesForParticipant, mayFollowStage } from '../../../shared/scoring.js';
+import { participantsOf, judgeSheet, showcaseRanking, maxTotalPerJudge, judgesForParticipant, mayFollowStage, stageIds } from '../../../shared/scoring.js';
 import { deriveBracket, deriveSmoke, voteKey, canVote } from '../../../shared/battle.js';
 import { TopBar, Tabs, Toasts, Loading, useStored, Who, Flag, Avatar, fmt, Empty } from '../ui.jsx';
 
@@ -146,7 +146,7 @@ function ScoreSheet({ state, cat, me, sel, setSel, busy, dispatch }) {
   const activeRef = useRef(null);
   const parts = participantsOf(state, cat.id).filter((p) => judgesForParticipant(cat, p).includes(me.id));
   const sheets = Object.fromEntries(parts.map((p) => [p.id, judgeSheet(state, cat, me.id, p.id)]));
-  const onStage = cat.stage?.currentId;
+  const onStage = stageIds(cat).find((id) => sheets[id]); // the dancer on stage who is this judge's to score
   const firstOpen = parts.find((p) => !sheets[p.id].submitted)?.id;
   const current = parts.find((p) => p.id === sel.id) || parts.find((p) => p.id === onStage) || parts.find((p) => p.id === firstOpen) || parts[0];
   const sh = current && sheets[current.id];

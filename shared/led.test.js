@@ -31,6 +31,7 @@ test('a battle category shows its bracket or the live matchup on the LED', () =>
   const battle = { type: 'battle' };
   for (const m of ['battlelist', 'qualifiers', 'bracket', 'stage', 'ranking']) assert.equal(screenMode(m, battle), 'bracket');
   assert.equal(screenMode('battle', battle), 'battle');
+  assert.equal(screenMode('audition', battle), 'audition');
   assert.equal(screenMode('battlelist', undefined), 'bracket');
   assert.equal(screenMode('slides', battle), 'slides'); // general screens still work
   assert.equal(screenMode(undefined, battle), 'logo');

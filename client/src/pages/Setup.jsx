@@ -202,8 +202,8 @@ function CategoryEditor({ state, cat, judges, sync, del, patch }) {
         <div className="row wrap gap">
           <label>Audition judged by
             <select value={cat.auditionMode || 'panel'} onChange={(e) => set({ auditionMode: e.target.value })}>
-              <option value="panel">Whole panel scores every dancer</option>
-              <option value="assigned">Each dancer scored by one assigned judge</option>
+              <option value="panel">Whole panel scores every dancer (one by one)</option>
+              <option value="assigned">Each dancer has their own judge (one per judge at the same time)</option>
             </select>
           </label>
           {cat.auditionMode === 'assigned' && (

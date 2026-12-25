@@ -50,6 +50,19 @@ export function judgesForParticipant(cat, p) {
   return cat.judgeIds || [];
 }
 
+// Who dances together, in running order. Whole panel: one dancer at a time. Assigned judges: every judge's
+// first dancer dance together, then every judge's second, and so on. Dancers without a judge come last, alone.
+export function stageGroups(s, cat) {
+  const parts = participantsOf(s, cat.id);
+  if (!isAssignedAudition(cat)) return parts.map((p) => [p]);
+  const queues = (cat.judgeIds || []).map((j) => parts.filter((p) => judgesForParticipant(cat, p)[0] === j));
+  const rounds = Array.from({ length: Math.max(0, ...queues.map((q) => q.length)) }, (_, i) => queues.map((q) => q[i]).filter(Boolean));
+  return [...rounds, ...parts.filter((p) => !judgesForParticipant(cat, p).length).map((p) => [p])];
+}
+
+// Everyone on stage now (usually one dancer; several when each judge scores their own dancer).
+export const stageIds = (cat) => cat?.stage?.currentIds ?? [cat?.stage?.currentId].filter(Boolean);
+
 export const maxTotalPerJudge = (cat) => (cat.criteria || []).reduce((a, c) => a + Number(c.max || 0), 0);
 
 // Showcase ranking. opts.onlyJudgeId -> ranking based on that judge's scores only (judge view).

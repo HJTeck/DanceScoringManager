@@ -37,6 +37,16 @@
 .led-one-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); }
 .led-one > .led-photo { flex: none; align-self: stretch; width: calc(var(--u) * 32); order: 1; }
 .led-xl { font-size: calc(var(--u) * 15); }
+/* audition with one judge per dancer: a card each, side by side */
+.led-together { flex: 0 1 auto; margin-top: auto; min-height: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: calc(var(--u) * 2.4); animation: led-in .6s ease; }
+.led-together.photos { flex: 1; margin-top: 0; }
+/* the cards share their rows (judge, photo, name, from), so all names sit on one level */
+.led-together { grid-template-rows: auto minmax(0, 1fr) auto auto; row-gap: calc(var(--u) * 1); }
+.led-together > .led-sheet { grid-row: span 4; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; padding: calc(var(--u) * 1.8); }
+.led-together .led-tag { grid-row: 1; } .led-together .led-photo { grid-row: 2; width: 100%; height: 100%; } .led-together .led-name { grid-row: 3; align-self: end; } .led-together .led-from { grid-row: 4; align-content: flex-start; }
+.led-together .led-name { font-size: min(calc(var(--u) * 9), calc(var(--u) * 24 / var(--n))); }
+.led-together.photos .led-name { font-size: min(calc(var(--u) * 6), calc(var(--u) * 17 / var(--n))); }
+.led-together .led-tag, .led-together .led-from { flex: none; font-size: min(calc(var(--u) * 2.8), calc(var(--u) * 10 / var(--n))); }
 .led-next { flex: none; display: flex; align-items: baseline; gap: calc(var(--u) * 2.6); padding-top: calc(var(--u) * .9); padding-bottom: calc(var(--u) * .9); font-size: calc(var(--u) * 2.9); line-height: 1.3; white-space: nowrap; }
 .led-next > span { flex: none; } .led-next > .led-fit { font-weight: 600; flex: 0 1 auto; }
 
@@ -134,6 +144,13 @@
   .led-one-text { flex: none; } .led-one > .led-photo { flex: 1; width: 100%; order: 0; }
   .led-split, .led-smoke .led-split { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   .led-next { flex-wrap: wrap; row-gap: 0; }
+  .led-together { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); gap: calc(var(--u) * 1.4); }
+  .led-together:not(.photos) { grid-auto-rows: auto; }
+  .led-together > .led-sheet { grid-row: auto; grid-template-rows: auto minmax(0, 1fr) auto; gap: calc(var(--u) * .4) calc(var(--u) * 1.6); padding: calc(var(--u) * 1.2) calc(var(--u) * 1.8); }
+  .led-together.photos > .led-sheet { grid-template-columns: minmax(0, 1fr) 34%; }
+  .led-together .led-photo { grid-area: 1 / 2 / -1 / 3; } .led-together .led-name { grid-row: 2; } .led-together .led-from { grid-row: 3; }
+  .led-together .led-name, .led-together.photos .led-name { font-size: min(calc(var(--u) * 8), calc(var(--u) * 23 / var(--n))); }
+  .led-together .led-tag, .led-together .led-from { font-size: calc(var(--u) * 2.4); }
   .led:not(.led-smoke) > .led-duel { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
   .led:not(.led-smoke) > .led-duel .led-vs { flex-direction: row; } .led:not(.led-smoke) > .led-duel .led-vs::before, .led:not(.led-smoke) > .led-duel .led-vs::after { height: 1px; width: auto; }
   .led:not(.led-smoke) > .led-duel .led-corner.a { text-align: left; align-items: flex-start; } .led:not(.led-smoke) .led-corner.a .led-votes, .led:not(.led-smoke) .led-corner.a .led-dots { flex-direction: row; }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useSync } from '../sync.js';
-import { participantsOf } from '../../../shared/scoring.js';
 import { TopBar, Toasts, Loading, Who, Empty, Select } from '../ui.jsx';
+import { useStage, StageButtons, NoJudge } from '../views/StageControl.jsx';
 import { useEventAndCategory, CategoryBar } from './Admin.jsx';
 
 // MC / host: sees the running order and moves "now on stage". Judges and the LED follow it.
@@ -11,11 +11,6 @@ export default function McPage({ token }) {
   if (!sync.state) return <Loading sync={sync} />;
   const { state, dispatch } = sync;
   const cat = state.categories[sel.catId];
-  const parts = cat ? participantsOf(state, cat.id) : [];
-  const curIdx = parts.findIndex((p) => p.id === cat?.stage?.currentId);
-  const cur = parts[curIdx];
-  const next = parts[curIdx + 1];
-  const goTo = (i) => dispatch('stage.set', { categoryId: cat.id, currentId: parts[i]?.id ?? null, nextId: parts[i + 1]?.id ?? null });
 
   return (
     <div className="app">
@@ -24,34 +19,38 @@ export default function McPage({ token }) {
       </TopBar>
       <main className="content">
         <CategoryBar {...sel} />
-        {!cat ? <Empty>No categories yet.</Empty> : !parts.length ? <Empty>No participants yet.</Empty> : (
-          <div className="stack">
-            <div className="mc-now card">
-              <div className="muted">NOW ON STAGE</div>
-              {cur ? <Who p={cur} size={96} /> : <div className="muted">Nobody yet — press Start</div>}
-              <div className="muted">UP NEXT</div>
-              {next ? <Who p={next} size={48} /> : <div className="muted">{cur ? 'Last performer' : '–'}</div>}
-              <div className="row gap">
-                <button className="btn" disabled={curIdx <= 0} onClick={() => goTo(curIdx - 1)}>◀ Back</button>
-                <button className="btn primary big grow" disabled={curIdx >= parts.length - 1} onClick={() => goTo(curIdx + 1)}>
-                  {cur ? 'Next performer ▶' : 'Start ▶'}
-                </button>
-                {cur && <button className="btn" onClick={() => dispatch('stage.set', { categoryId: cat.id, currentId: null, nextId: null })}>Clear</button>}
-              </div>
-            </div>
-            <div className="card">
-              <h3>Running order</h3>
-              {parts.map((p, i) => (
-                <button key={p.id} className={`judge-item ${i === curIdx ? 'active' : ''} ${i < curIdx ? 'past' : ''}`} onClick={() => goTo(i)}>
-                  <span className="order-no">{i + 1}.</span><Who p={p} size={32} />
-                  {i === curIdx && <span className="badge live">ON STAGE</span>}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {cat ? <RunningOrder state={state} cat={cat} dispatch={dispatch} /> : <Empty>No categories yet.</Empty>}
       </main>
       <Toasts notices={sync.notices} />
+    </div>
+  );
+}
+
+function RunningOrder({ state, cat, dispatch }) {
+  const stage = useStage(state, cat, dispatch);
+  const { groups, at, goTo, together, now, next, judgeName, noJudge } = stage;
+  if (!groups.length) return <Empty>No participants yet.</Empty>;
+  const dancer = (p, size) => <span key={p.id} className="stage-dancer"><Who p={p} size={size} />{judgeName(p) && <span className="badge">Judge: {judgeName(p)}</span>}</span>;
+  return (
+    <div className="stack">
+      <div className="mc-now card">
+        <div className="muted">NOW ON STAGE{together && at >= 0 ? ` · ROUND ${at + 1} OF ${groups.length}` : ''}</div>
+        {now.length ? now.map((p) => dancer(p, now.length > 1 ? 56 : 96)) : <div className="muted">Nobody yet — press Start</div>}
+        <div className="muted">UP NEXT</div>
+        {next.length ? next.map((p) => dancer(p, next.length > 1 ? 32 : 48)) : <div className="muted">{now.length ? (together ? 'Last round' : 'Last performer') : '–'}</div>}
+        <StageButtons stage={stage} />
+        <NoJudge n={noJudge} />
+      </div>
+      <div className="card">
+        <h3>Running order</h3>
+        {groups.map((g, i) => (
+          <button key={g[0].id} className={`judge-item ${i === at ? 'active' : ''} ${i < at ? 'past' : ''}`} onClick={() => goTo(i)}>
+            <span className="order-no">{i + 1}.</span>
+            <span className="stage-group">{g.map((p) => dancer(p, 32))}</span>
+            {i === at && <span className="badge live">ON STAGE</span>}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
