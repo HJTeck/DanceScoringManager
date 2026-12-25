@@ -95,22 +95,42 @@ export function canVote(cat, matchId, attempt) {
 }
 
 // ---------------- 7 to Smoke ----------------
-// cat.smoke = { id, queue: [participantIds at start], results: [{ winner, method }], timer, finished }
+// cat.smoke = { id, queue: [participantIds at start], results: [steps in order], timer, finished }
+// A step is a result { winner, method } or a change to the queue by the admin:
+//   { queue: 'skip' | 'out' | 'back' | 'challenge', id }
 // cat.pointsToWin (default 7), cat.timeLimitMin (null = no limit)
 // The front two dancers battle. Winner stays at the front and gets a point; loser goes to the back.
+function moveInQueue(queue, { queue: action, id }) {
+  const others = queue.filter((x) => x !== id);
+  if (action === 'out') return others;
+  if (action === 'challenge') return [others[0], id, ...others.slice(1)]; // whoever was next waits one more battle
+  return [...others, id]; // skip, back
+}
+
 export function deriveSmoke(cat) {
   const sm = cat?.smoke;
   const target = Number(cat?.pointsToWin) || 7;
-  const empty = { started: false, queue: [], points: {}, history: [], current: null, matches: {}, champion: null, target, standings: [] };
+  const empty = { started: false, queue: [], out: [], points: {}, history: [], current: null, matches: {}, champion: null, target, standings: [] };
   if (!sm?.queue?.length || sm.queue.length < 2) return empty;
   let queue = [...sm.queue];
+  const out = [];
   const points = Object.fromEntries(queue.map((id) => [id, 0]));
   const history = [];
   const matches = {};
   let champion = null;
-  for (const [i, r] of (sm.results || []).entries()) {
+  let turn = 0; // goes up whenever two other dancers face each other, so votes never carry over
+  for (const r of sm.results || []) {
+    if (r.queue) {
+      const [a, b] = queue;
+      queue = moveInQueue(queue, r);
+      if (r.queue === 'out') out.push(r.id);
+      if (r.queue === 'back') out.splice(out.indexOf(r.id), 1);
+      if (queue[0] !== a || queue[1] !== b) turn++;
+      continue;
+    }
     const [a, b, ...rest] = queue;
-    const m = { id: `${sm.id}:s${i}`, index: i, a, b, winner: r.winner, method: r.method };
+    const m = { id: `${sm.id}:s${turn}`, index: history.length, a, b, winner: r.winner, method: r.method };
+    turn++;
     history.push(m);
     matches[m.id] = m;
     const loser = r.winner === a ? b : a;
@@ -121,12 +141,25 @@ export function deriveSmoke(cat) {
   if (!champion && sm.finished?.winner) champion = sm.finished.winner;
   let current = null;
   if (!champion) {
-    const i = history.length;
-    current = { id: `${sm.id}:s${i}`, index: i, a: queue[0], b: queue[1], winner: null };
+    // holds: the front dancer won the last battle (not so at the start, or after a skip)
+    current = { id: `${sm.id}:s${turn}`, nextId: `${sm.id}:s${turn + 1}`, index: history.length, a: queue[0], b: queue[1], winner: null, holds: history[history.length - 1]?.winner === queue[0] };
     matches[current.id] = current;
   }
-  const standings = Object.entries(points).map(([id, p]) => ({ id, points: p })).sort((x, y) => y.points - x.points || queue.indexOf(x.id) - queue.indexOf(y.id));
-  return { started: true, queue, points, history, current, matches, champion, target, standings, finished: sm.finished || null };
+  const place = (id) => (queue.includes(id) ? queue.indexOf(id) : queue.length);
+  const standings = Object.entries(points).map(([id, p]) => ({ id, points: p, out: out.includes(id) })).sort((x, y) => y.points - x.points || place(x.id) - place(y.id));
+  return { started: true, queue, out, points, history, current, matches, champion, target, standings, finished: sm.finished || null };
+}
+
+// Why the admin can't make this change to the queue now, or null when it's fine.
+export function queueRefusal(sm, action, id) {
+  if (!sm.current) return '7 to Smoke is not running';
+  if (action === 'back') return sm.out.includes(id) ? null : 'This dancer is not out';
+  const at = sm.queue.indexOf(id);
+  if (at === -1) return 'This dancer is not in the queue';
+  if (action === 'challenge') return at === 0 ? 'This dancer is already staying on' : at === 1 ? 'This dancer is already the challenger' : null;
+  if (action !== 'skip' && action !== 'out') return 'Unknown change';
+  if (sm.queue.length <= 2) return 'Only two dancers are left. Give the win to the other dancer instead';
+  return action === 'skip' && at === sm.queue.length - 1 ? 'This dancer is already last' : null;
 }
 
 // Timer: { durationMs, elapsedMs, startedAt|null }. `now` should be hub time (see sync clock offset).

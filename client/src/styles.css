@@ -284,3 +284,4 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* LED look (admin) */
 .led-look input[type=range] { width: 100%; padding: 0; }
 .stage-group { display: flex; flex-wrap: wrap; gap: 6px 18px; flex: 1; min-width: 0; } .stage-dancer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; text-align: left; }
+.queue-edit { gap: 6px; } .queue-edit > .row { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; } .queue-edit > .battling { border-color: var(--accent); }

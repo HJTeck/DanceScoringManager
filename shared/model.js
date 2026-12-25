@@ -1,7 +1,7 @@
 // Shared data model: used by the hub (authoritative) and by every device (optimistic local copy).
 // State is changed ONLY by applying operations ("ops"). Each op = { id, type, payload, actor, ts, seq }.
 
-import { deriveBracket, deriveSmoke, matchesOf, canVote, voteKey } from './battle.js';
+import { deriveBracket, deriveSmoke, queueRefusal, matchesOf, canVote, voteKey } from './battle.js';
 import { showcaseRanking, stageLanes } from './scoring.js';
 
 export const COLLECTIONS = ['events', 'judges', 'categories', 'participants'];
@@ -162,7 +162,7 @@ export function validate(s, op, actor) {
     return null;
   }
 
-  if (type === 'smoke.result' || type === 'smoke.undo' || type === 'smoke.set') {
+  if (type === 'smoke.result' || type === 'smoke.undo' || type === 'smoke.queue' || type === 'smoke.set') {
     if (!isAdmin) return 'Only the admin can run 7 to Smoke';
     const cat = s.categories[p.categoryId];
     if (!cat || cat.type !== 'smoke') return 'Category not found';
@@ -170,6 +170,7 @@ export function validate(s, op, actor) {
     const sm = deriveSmoke(cat);
     if (!sm.started) return '7 to Smoke has not started';
     if (type === 'smoke.undo') return cat.smoke.results?.length || cat.smoke.finished ? null : 'Nothing to undo';
+    if (type === 'smoke.queue') return queueRefusal(sm, p.action, p.participantId);
     if (!sm.current || sm.current.id !== p.matchId) return 'That battle is already decided';
     if (p.winner !== sm.current.a && p.winner !== sm.current.b) return 'Winner must be one of the two dancers';
     return null;
@@ -191,6 +192,16 @@ export function validate(s, op, actor) {
 }
 
 // ---------- apply ----------
+// Undo and queue changes in 7 to Smoke. If other dancers now face each other, the battle they replace
+// never happened: its votes are cleared and `live` is used. Otherwise the running battle carries on.
+function changeSmoke(s, cat, smoke, live) {
+  const next = { ...cat, smoke };
+  const [before, after] = [deriveSmoke(cat).current, deriveSmoke(next).current];
+  if (before && before.id === after?.id) return put(s, 'categories', cat.id, next);
+  if (before) s = dropKeysWhere(s, 'votes', (k) => k.startsWith(`${cat.id}|${before.id}|`));
+  return put(s, 'categories', cat.id, { ...next, live });
+}
+
 export function apply(s, op) {
   const { type, payload: p = {} } = op;
   switch (type) {
@@ -234,7 +245,13 @@ export function apply(s, op) {
     case 'smoke.undo': {
       const cat = s.categories[p.categoryId];
       const smoke = cat.smoke.finished ? { ...cat.smoke, finished: null } : { ...cat.smoke, results: cat.smoke.results.slice(0, -1) };
-      return put(s, 'categories', cat.id, { ...cat, smoke, live: null }); // voting restarts for the re-opened battle
+      return changeSmoke(s, cat, smoke, null); // voting restarts for the re-opened battle
+    }
+    case 'smoke.queue': {
+      const cat = s.categories[p.categoryId];
+      const smoke = { ...cat.smoke, results: [...(cat.smoke.results || []), { queue: p.action, id: p.participantId }] };
+      // Voting that was running carries on, with the new battle.
+      return changeSmoke(s, cat, smoke, cat.live && { matchId: deriveSmoke({ ...cat, smoke }).current?.id, attempt: 0, open: true, revealed: false });
     }
     case 'smoke.set': {
       // Start/restart (p.start), timer actions (p.timer = 'start'|'pause'|'reset'), or finish (p.finished).

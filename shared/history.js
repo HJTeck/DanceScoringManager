@@ -7,6 +7,7 @@ const FIELD = {
   criteria: 'criteria', judgeIds: 'judges', type: 'format', auditionMode: 'audition judging', auditionJudgeId: 'audition judge',
   tiebreak: 'tie order', pointsToWin: 'points to win', timeLimitMin: 'time limit',
 };
+export const QUEUE = { skip: 'skipped (moved to the back)', out: 'is out', back: 'came back, at the end of the queue', challenge: 'chosen as challenger' };
 const PUBLIC = { off: 'Hidden', lineup: 'Line-up', results: 'Results' };
 
 export function describeOp(op, state) {
@@ -54,7 +55,8 @@ export function describeOp(op, state) {
       return `${at}live battle changed`;
     }
     case 'smoke.result': return `${at}+1 point ${dancer(p.winner)} (${p.method === 'admin' ? 'admin decision' : 'judges'})`;
-    case 'smoke.undo': return `${at}last result undone`;
+    case 'smoke.undo': return `${at}last step undone`;
+    case 'smoke.queue': return `${at}${dancer(p.participantId)} ${QUEUE[p.action] || 'moved'}`;
     case 'smoke.set':
       if (p.clear) return `${at}back to not started`;
       if (p.start) return `${at}7 to Smoke started with ${p.start.queue.length} dancers`;

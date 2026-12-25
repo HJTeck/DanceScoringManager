@@ -2,7 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { newId } from '../../../shared/model.js';
 import { participantsOf } from '../../../shared/scoring.js';
-import { deriveSmoke, tally, timerRemaining, MAX_EXTENSIONS, voteKey } from '../../../shared/battle.js';
+import { deriveSmoke, queueRefusal, tally, timerRemaining, MAX_EXTENSIONS, voteKey } from '../../../shared/battle.js';
+import { QUEUE } from '../../../shared/history.js';
 import { hubNow } from '../sync.js';
 import { Who, Flag, From, Avatar, Empty, downloadFile, csv } from '../ui.jsx';
 import { VoteTable } from './Battle.jsx';
@@ -52,8 +53,11 @@ export function SmokeRun({ state, catId, canEdit, dispatch }) {
 
   const timer = cat.smoke.timer;
   const timeUp = remaining === 0;
-  const top = sm.standings[0]?.points ?? 0;
-  const leaders = sm.standings.filter((x) => x.points === top);
+  const stillIn = sm.standings.filter((x) => !x.out);
+  const top = stillIn[0]?.points ?? 0;
+  const leaders = stillIn.filter((x) => x.points === top);
+  const last = (cat.smoke.results || []).slice(-1)[0];
+  const lastStep = sm.finished ? 'the declared winner' : !last ? null : last.queue ? `${label(state, last.id)} ${QUEUE[last.queue]}` : `${label(state, last.winner)} +1 point`;
 
   return (
     <div className="run-grid">
@@ -87,18 +91,19 @@ export function SmokeRun({ state, catId, canEdit, dispatch }) {
             <div key={x.id} className={`row gap smoke-row ${inBattle ? 'battling' : ''} ${sm.champion === x.id ? 'champ' : ''}`}>
               <Who p={state.participants[x.id]} size={28} />
               <span className="grow" />
+              {x.out && <span className="badge">Out</span>}
               <Pips n={x.points} target={sm.target} />
               <b className="pts">{x.points}</b>
             </div>
           );
         })}
         <h3>Queue</h3>
-        <div className="queue">
+        {canEdit && sm.current ? <QueueEditor state={state} cat={cat} sm={sm} dispatch={dispatch} /> : <div className="queue">
           {sm.queue.map((id, i) => <span key={id} className={`chip ${i < 2 && !sm.champion ? 'active' : ''}`}>{i + 1}. {state.participants[id]?.name}</span>)}
-        </div>
+        </div>}
         {canEdit && (
           <div className="row wrap gap">
-            <button className="btn small" disabled={!sm.history.length && !sm.finished} onClick={() => confirm('Undo the last result?') && dispatch('smoke.undo', { categoryId: cat.id })}>Undo last result</button>
+            <button className="btn small" disabled={!lastStep} onClick={() => confirm(`Undo this? ${lastStep}`) && dispatch('smoke.undo', { categoryId: cat.id })}>Undo last step</button>
             <button className="btn small danger" onClick={() => confirm('Restart 7 to Smoke from zero? All points are cleared.') && dispatch('smoke.set', { categoryId: cat.id, start: { id: newId('sm'), queue: parts.map((p) => p.id) } })}>Restart</button>
             <button className="btn small danger" onClick={() => confirm('Go back to "not started"? All points are cleared, and you can change the dancer list in Setup.') && dispatch('smoke.set', { categoryId: cat.id, clear: true })}>Back to not started</button>
           </div>
@@ -107,6 +112,35 @@ export function SmokeRun({ state, catId, canEdit, dispatch }) {
       <section className="card stack">
         {sm.current ? <SmokeLive state={state} cat={cat} sm={sm} canEdit={canEdit} dispatch={dispatch} /> : <Empty>7 to Smoke is finished.</Empty>}
       </section>
+    </div>
+  );
+}
+
+// Skip, out, back or choose the challenger. Asks first when votes already given would be cleared.
+function changeQueue(state, cat, sm, dispatch, action, id) {
+  const m = sm.current;
+  const inBattle = id === m.a || id === m.b;
+  const voted = cat.live?.matchId === m.id && tally(state, cat, m, cat.live.attempt || 0).cast > 0;
+  const lose = voted && (inBattle || action === 'challenge') ? ' The votes already given for this battle will be cleared.' : '';
+  const ask = action === 'out' ? `${label(state, id)} is out? Points are kept, and you can bring the dancer back.${lose}` : lose && `Change this battle?${lose}`;
+  if (!ask || confirm(ask)) dispatch('smoke.queue', { categoryId: cat.id, action, participantId: id });
+}
+
+function QueueEditor({ state, cat, sm, dispatch }) {
+  const button = (action, text, id) => {
+    const why = queueRefusal(sm, action, id);
+    return <button className="btn small" disabled={!!why} title={why || ''} onClick={() => changeQueue(state, cat, sm, dispatch, action, id)}>{text}</button>;
+  };
+  return (
+    <div className="stack queue-edit">
+      {sm.queue.map((id, i) => (
+        <div key={id} className={`row gap ${i < 2 ? 'battling' : ''}`}>
+          <b className="seed">{i + 1}</b><span className="grow">{label(state, id)}</span>
+          {button('skip', 'Skip', id)}{button('out', 'Out', id)}
+        </div>
+      ))}
+      {sm.out.map((id) => <div key={id} className="row gap muted"><b className="seed">–</b><span className="grow">{label(state, id)} · out</span>{button('back', 'Bring back', id)}</div>)}
+      <p className="muted small">Skip: to the back of the queue, nobody gets a point. Out: leaves the queue and keeps the points.</p>
     </div>
   );
 }
@@ -124,7 +158,7 @@ function SmokeLive({ state, cat, sm, canEdit, dispatch }) {
     if (dispatch('smoke.result', { categoryId: cat.id, matchId: m.id, winner, method })) return;
     const champ = (sm.points[winner] || 0) + 1 >= sm.target;
     if (champ && cat.smoke.timer?.startedAt) dispatch('smoke.set', { categoryId: cat.id, timer: 'pause' });
-    setLive(champ ? { matchId: m.id, open: false, revealed: true } : { matchId: `${cat.smoke.id}:s${m.index + 1}`, attempt: 0, open: true, revealed: false });
+    setLive(champ ? { matchId: m.id, open: false, revealed: true } : { matchId: m.nextId, attempt: 0, open: true, revealed: false });
   }
 
   return (
@@ -134,10 +168,17 @@ function SmokeLive({ state, cat, sm, canEdit, dispatch }) {
         {live && <span className={`badge ${attempt ? 'warn' : 'live'}`}>{attempt ? 'EXTENSION' : 'VOTING ' + (live.open ? 'OPEN' : 'CLOSED')}</span>}
       </div>
       <div className="vs-big">
-        <div className="side"><Avatar p={state.participants[m.a]} size={72} /><b><Flag p={state.participants[m.a]} />{label(state, m.a)}</b><span className="muted small">{sm.points[m.a]} pts · staying on</span><span className="count">{t.a}</span></div>
+        <div className="side"><Avatar p={state.participants[m.a]} size={72} /><b><Flag p={state.participants[m.a]} />{label(state, m.a)}</b><span className="muted small">{sm.points[m.a]} pts{m.holds ? ' · staying on' : ''}</span><span className="count">{t.a}</span></div>
         <div className="vs">VS<div className="muted small">tie {t.tie}</div></div>
-        <div className="side"><Avatar p={state.participants[m.b]} size={72} /><b><Flag p={state.participants[m.b]} />{label(state, m.b)}</b><span className="muted small">{sm.points[m.b]} pts · challenger</span><span className="count">{t.b}</span></div>
+        <div className="side"><Avatar p={state.participants[m.b]} size={72} /><b><Flag p={state.participants[m.b]} />{label(state, m.b)}</b><span className="muted small">{sm.points[m.b]} pts{m.holds ? ' · challenger' : ''}</span><span className="count">{t.b}</span></div>
       </div>
+      {canEdit && sm.queue.length > 2 && (
+        <label>{m.holds ? 'Challenger' : `Opponent of ${label(state, m.a)}`}
+          <select value={m.b} onChange={(e) => changeQueue(state, cat, sm, dispatch, 'challenge', e.target.value)}>
+            {sm.queue.slice(1).map((id, i) => <option key={id} value={id}>{label(state, id)}{i === 0 ? '' : i === 1 ? ' (next in queue)' : ''}</option>)}
+          </select>
+        </label>
+      )}
       {!live ? (
         canEdit ? <button className="btn primary big" onClick={() => setLive({ matchId: m.id, attempt: 0, open: true, revealed: false })}>Open voting for this battle</button>
           : <div className="muted">Voting not open yet.</div>
@@ -213,7 +254,7 @@ export function SmokeResults({ state, catId }) {
       <div className="table-wrap">
         <table className="grid results">
           <thead><tr><th>Rank</th><th className="left">Dancer</th><th>Points</th></tr></thead>
-          <tbody>{ranked.map((x) => <tr key={x.id}><td className="rank">{x.rank}</td><td className="left"><Who p={state.participants[x.id]} size={28} /></td><td className="total">{x.points}</td></tr>)}</tbody>
+          <tbody>{ranked.map((x) => <tr key={x.id}><td className="rank">{x.rank}</td><td className="left"><Who p={state.participants[x.id]} size={28} />{x.out && x.id !== sm.champion && <span className="badge">Out</span>}</td><td className="total">{x.points}</td></tr>)}</tbody>
         </table>
       </div>
       <h3>Battle log</h3>

@@ -359,7 +359,7 @@ function Smoke({ state, cat, logo }) {
 
   const m = sm.current;
   const live = cat.live?.matchId === m.id ? cat.live : null;
-  const tag = (id, holder) => (sm.points[id] === sm.target - 1 ? 'Match point' : m.index === 0 ? null : holder ? 'Winner stays' : 'Challenger');
+  const tag = (id, holder) => (sm.points[id] === sm.target - 1 ? 'Match point' : !m.holds ? null : holder ? 'Winner stays' : 'Challenger');
   const line = sm.queue.slice(2);
   return (
     <div className="led led-smoke">
@@ -369,10 +369,10 @@ function Smoke({ state, cat, logo }) {
           tagA={tag(m.a, true)} tagB={tag(m.b, false)} />
         <div className="led-sheet led-board" style={{ '--rows': Math.max(sm.standings.length, 6) }}>
           {sm.standings.map((x, i) => (
-            <div key={x.id} className={`led-row ${x.id === m.a || x.id === m.b ? 'now' : ''} ${i === sm.standings.length - 1 ? 'last' : ''}`}>
+            <div key={x.id} className={`led-row ${x.out ? 'sealed' : ''} ${x.id === m.a || x.id === m.b ? 'now' : ''} ${i === sm.standings.length - 1 ? 'last' : ''}`}>
               <b>{x.points}</b>
               <Fit text={P(x.id)?.name}><Flag p={P(x.id)} /></Fit>
-              <Dots n={x.points} of={sm.target} />
+              {x.out ? <span className="led-out">Out</span> : <Dots n={x.points} of={sm.target} />}
             </div>
           ))}
         </div>

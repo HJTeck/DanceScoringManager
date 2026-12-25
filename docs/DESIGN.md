@@ -75,6 +75,8 @@ be fully installable.
 - 8 dancers queue; front two battle; winner stays +1 point, loser to back.
 - First to 7 points wins. Optional time limit (settable or none): when time ends, most points wins.
 - Each battle by judges' majority.
+- Admin can skip a dancer (to the back, no point), take one out (points kept, can come back at the end of the queue)
+  and choose the challenger. These are steps in `cat.smoke.results`, so undo and history cover them.
 
 ## Display (LED, custom size)
 Modes: logo/idle, sponsor slides, now performing, showcase ranking (revealed from last to first),

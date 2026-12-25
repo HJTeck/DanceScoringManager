@@ -186,7 +186,7 @@ function PublicSmoke({ state, cat }) {
             {sm.standings.map((x) => (
               <tr key={x.id} className={x.id === sm.champion ? 'first' : ''}>
                 <td className="left"><Who p={state.participants[x.id]} size={32} /></td>
-                <td className="total">{x.points} <span className="muted small">/ {sm.target}</span></td>
+                <td className="total">{x.out && <span className="badge">Out</span>} {x.points} <span className="muted small">/ {sm.target}</span></td>
               </tr>
             ))}
           </tbody>

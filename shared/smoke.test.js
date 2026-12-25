@@ -66,3 +66,58 @@ test('smoke votes use the current battle only', () => {
   assert.equal(tally(s, s.categories.c, m, 0).outcome, 'b');
   assert.throws(() => run(s, 'smoke.set', { categoryId: 'c', timer: 'start' }, { role: 'judge', judgeId: 'j1' }));
 });
+
+const queue = (s, action, participantId, actor) => run(s, 'smoke.queue', { categoryId: 'c', action, participantId }, actor);
+const now = (s) => { const { current: m, queue: q } = deriveSmoke(s.categories.c); return [m.a, m.b, q.join(' ')]; };
+
+test('skip: to the back without a point, for a challenger, a waiting dancer or the one staying on', () => {
+  let s = win(setup(), 'p1'); // p1 p3 p4 p2
+  s = queue(s, 'skip', 'p3');
+  assert.deepEqual(now(s), ['p1', 'p4', 'p1 p4 p2 p3']);
+  s = queue(s, 'skip', 'p1');
+  assert.deepEqual(now(s), ['p4', 'p2', 'p4 p2 p3 p1']);
+  const d = deriveSmoke(s.categories.c);
+  assert.deepEqual([d.points.p1, d.points.p3, d.current.index, d.current.holds], [1, 0, 1, false]);
+  assert.throws(() => queue(s, 'skip', 'p1'), /already last/);
+  s = run(run(s, 'smoke.undo', { categoryId: 'c' }), 'smoke.undo', { categoryId: 'c' });
+  assert.deepEqual(now(s), ['p1', 'p3', 'p1 p3 p4 p2']);
+});
+
+test('out and back: points are kept, two dancers must stay, only the admin may do it', () => {
+  let s = win(setup(), 'p2'); // p2 p3 p4 p1
+  s = queue(s, 'out', 'p2');
+  let d = deriveSmoke(s.categories.c);
+  assert.deepEqual([now(s)[2], d.out, d.standings[0]], ['p3 p4 p1', ['p2'], { id: 'p2', points: 1, out: true }]);
+  assert.throws(() => queue(s, 'challenge', 'p2'), /not in the queue/);
+  s = queue(s, 'out', 'p1');
+  assert.throws(() => queue(s, 'out', 'p4'), /Only two/);
+  s = queue(s, 'back', 'p2');
+  assert.deepEqual([now(s)[2], deriveSmoke(s.categories.c).out], ['p3 p4 p2', ['p1']]);
+  assert.throws(() => queue(s, 'back', 'p2'), /not out/);
+  assert.throws(() => queue(s, 'skip', 'p3', { role: 'judge', judgeId: 'j1' }), /Only the admin/);
+  assert.throws(() => queue(s, 'nonsense', 'p3'), /Unknown/);
+});
+
+test('choosing the challenger: the one who was next waits; votes for a replaced battle never count', () => {
+  let s = win(setup(), 'p1'); // p1 p3 p4 p2
+  const first = deriveSmoke(s.categories.c).current.id;
+  s = run(s, 'battle.live', { categoryId: 'c', live: { matchId: first, attempt: 0, open: true, revealed: true } });
+  const vote = (matchId) => { s = run(s, 'battle.vote', { categoryId: 'c', matchId, attempt: 0, judgeId: 'j1', choice: 'p1' }, { role: 'judge', judgeId: 'j1' }); };
+  const cast = () => { const c = s.categories.c; return tally(s, c, deriveSmoke(c).current, 0).cast; };
+  vote(first);
+  s = queue(s, 'skip', 'p4'); // not in the battle: it carries on
+  assert.deepEqual([cast(), s.categories.c.live.matchId], [1, first]);
+  s = queue(s, 'challenge', 'p2');
+  const c = s.categories.c, m = deriveSmoke(c).current;
+  assert.deepEqual(now(s), ['p1', 'p2', 'p1 p2 p3 p4']);
+  assert.deepEqual([cast(), c.live], [0, { matchId: m.id, attempt: 0, open: true, revealed: false }]);
+  assert.notEqual(m.id, first);
+  assert.throws(() => vote(first), /closed/);
+  vote(m.id);
+  s = run(s, 'smoke.undo', { categoryId: 'c' });
+  assert.deepEqual([now(s).slice(0, 2), cast(), s.categories.c.live], [['p1', 'p3'], 0, null]);
+  s = queue(s, 'challenge', 'p2');
+  assert.equal(cast(), 0); // the undone battle's vote is gone
+  s = win(s, 'p2');
+  assert.deepEqual([now(s)[2], deriveSmoke(s.categories.c).points.p2], ['p2 p3 p4 p1', 1]);
+});
