@@ -135,17 +135,28 @@ const Next = ({ people }) => (
 
 // ---------- now performing: showcase and battle audition ----------
 
-// Several dancers at once, each in front of their own judge.
-function Together({ people, state, cat }) {
-  const judge = (p) => state.judges[judgesForParticipant(cat, p)[0]]?.name;
+const AHEAD = 5; // how many waiting dancers an audition shows, so they can get ready
+
+// Several dancers at once, each in front of their own judge, with that judge's next dancers below.
+function Together({ now, later, state, cat }) {
+  const judgeOf = (p) => judgesForParticipant(cat, p)[0] ?? null;
+  const cols = [...(cat.judgeIds || []), null]
+    .map((j) => ({ j, p: now.find((x) => judgeOf(x) === j), queue: later.filter((x) => judgeOf(x) === j).slice(0, AHEAD) }))
+    .filter((c) => c.p || (c.j && c.queue.length));
+  const judge = (j) => state.judges[j]?.name || '';
+  const photos = now.some((p) => p.photo) ? 'photos' : ''; // also on the text, so it is fitted again when a photo arrives
   return (
-    <div className={`led-together ${people.some((p) => p.photo) ? 'photos' : ''}`} style={{ '--n': people.length }} key={people[0].id}>
-      {people.map((p) => (
-        <div key={p.id} className="led-sheet">
-          {judge(p) && <Fit className="led-tag" text={/^judge\b/i.test(judge(p)) ? judge(p) : `Judge ${judge(p)}`} />}
-          <Photo p={p} />
-          <Fit className="led-name" text={p.name} lines={2} />
-          <Line p={p} />
+    <div className={`led-together ${photos}`} style={{ '--n': cols.length }} key={now[0]?.id}>
+      {cols.map(({ j, p, queue }) => (
+        <div key={j || 'none'} className="led-sheet">
+          {j && <Fit className={`led-tag ${photos}`} text={/^judge\b/i.test(judge(j)) ? judge(j) : `Judge ${judge(j)}`} />}
+          {p && <><Photo p={p} /><Fit className={`led-name ${photos}`} text={p.name} lines={2} /><Fit className={`led-origin ${photos}`} text={['#' + p.number, fromText(p)].filter(Boolean).join('  ')} /></>}
+          {queue.length > 0 && (
+            <div className="led-queue">
+              <span>Up next</span>
+              {queue.map((x) => <div key={x.id}><b>#{x.number}</b><Fit text={x.name} /></div>)}
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -156,14 +167,21 @@ function Stage({ state, cat, logo }) {
   const groups = stageGroups(state, cat);
   const now = stageIds(cat).map((id) => state.participants[id]).filter(Boolean);
   const at = groups.findIndex((g) => g.some((p) => now.includes(p)));
-  const next = groups[at + 1];
+  const later = groups.slice(at + 1).flat();
   const together = isAssignedAudition(cat);
+  const audition = cat.type === 'battle';
   const place = at >= 0 ? `${together ? 'Round ' : ''}${at + 1} of ${groups.length}` : null;
   return (
     <div className="led">
-      <Head title={cat.name} sub={[cat.type === 'battle' && 'Audition', place].filter(Boolean).join(' · ')} logo={logo} />
-      {!now.length ? <Poster title="Starting soon" /> : together ? <Together people={now} state={state} cat={cat} /> : <One p={now[0]} tag="On stage" />}
-      {next && <Next people={next} />}
+      <Head title={cat.name} sub={[audition && 'Audition', place || (together && 'Starting soon')].filter(Boolean).join(' · ')} logo={logo} />
+      {together ? <Together now={now} later={later} state={state} cat={cat} />
+        : now.length ? <One p={now[0]} tag="On stage" /> : <Poster title="Starting soon" />}
+      {!together && later.length > 0 && (audition ? (
+        <div className="led-sheet led-line">
+          <span>Up next</span>
+          {later.slice(0, AHEAD).map((p) => <div key={p.id}><b>#{p.number}</b><Fit text={p.name}><Flag p={p} /></Fit></div>)}
+        </div>
+      ) : <Next people={later.slice(0, 1)} />)}
     </div>
   );
 }
