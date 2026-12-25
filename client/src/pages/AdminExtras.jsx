@@ -3,7 +3,7 @@ import { api, uploadImage } from '../sync.js';
 import Screen, { usePicture } from '../views/Screen.jsx';
 import { showcaseRanking } from '../../../shared/scoring.js';
 import { describeOp } from '../../../shared/history.js';
-import { ledTheme } from '../../../shared/led.js';
+import { ledTheme, screenMode } from '../../../shared/led.js';
 import { eventCategories, Select, Empty } from '../ui.jsx';
 
 const MODES = [
@@ -12,14 +12,12 @@ const MODES = [
   ['stage', 'Now performing'],
   ['ranking', 'Ranking (reveal)'],
   ['message', 'Custom message'],
-  ['qualifiers', 'Battle: qualifiers'],
-  ['battlelist', 'Battle: who vs who'],
-  ['battle', 'Battle: live matchup'],
-  ['bracket', 'Battle: bracket'],
+  ['bracket', 'Battle bracket'],
+  ['battle', 'Battle live matchup'],
   ['smoke', '7 to Smoke board'],
 ];
-const NEEDS_CAT = ['stage', 'ranking', 'qualifiers', 'battlelist', 'battle', 'bracket', 'smoke'];
-const BATTLE_MODES = ['qualifiers', 'battlelist', 'battle', 'bracket'];
+// Screens about one category, and the kind of category each is for.
+const CAT_TYPE = { stage: 'showcase', ranking: 'showcase', bracket: 'battle', battle: 'battle', smoke: 'smoke' };
 
 export function ScreenPreview({ state, event }) {
   return (
@@ -89,6 +87,14 @@ export function DisplayControl({ state, eventId, sync }) {
   const set = (patch) => sync.dispatch('display.set', { eventId, patch });
   const cats = eventCategories(state, eventId);
   const cat = state.categories[d.categoryId];
+  const mode = screenMode(d.mode, cat);
+  const type = CAT_TYPE[mode];
+  const options = cats.filter((c) => c.type === type);
+  // Going to another kind of screen also moves to a category of that kind.
+  const show = (m) => {
+    const fits = !CAT_TYPE[m] || cat?.type === CAT_TYPE[m];
+    set(fits ? { mode: m } : { mode: m, categoryId: cats.find((c) => c.type === CAT_TYPE[m])?.id ?? null, revealCount: 0 });
+  };
   const total = cat ? Math.min(Number(d.top) || Infinity, showcaseRanking(state, cat.id).length) : 0;
   const reveal = Math.min(d.revealCount ?? 0, total);
 
@@ -106,19 +112,21 @@ export function DisplayControl({ state, eventId, sync }) {
         <h2>LED screen shows</h2>
         <div className="mode-buttons">
           {MODES.map(([m, l]) => (
-            <button key={m} className={`btn ${(d.mode || 'logo') === m ? 'primary' : ''}`} onClick={() => set({ mode: m })}>{l}</button>
+            <button key={m} className={`btn ${mode === m ? 'primary' : ''}`} onClick={() => show(m)}>{l}</button>
           ))}
         </div>
 
-        {NEEDS_CAT.includes(d.mode) && (
+        {type && (
           <label>Category
             <Select value={d.categoryId} onChange={(v) => set({ categoryId: v, revealCount: 0 })} placeholder="Choose…"
-              options={cats.filter((c) => (d.mode === 'smoke' ? c.type === 'smoke' : !BATTLE_MODES.includes(d.mode) || c.type === 'battle')).map((c) => ({ value: c.id, label: c.name }))} />
+              options={options.map((c) => ({ value: c.id, label: c.name }))} />
           </label>
         )}
-        {d.mode === 'battle' && <p className="muted small">Shows the live battle. Votes appear on screen only when you press "Reveal votes on screen" in Scoring → Run battles.</p>}
+        {mode === 'bracket' && <p className="muted small">Shows the whole bracket, from the first round to the final, and outlines the live battle. Vote counts appear beside the two names only when you press "Reveal votes on screen" in Scoring → Run battles.</p>}
 
-        {d.mode === 'ranking' && cat && (
+        {mode === 'battle' && <p className="muted small">Shows the two dancers of the live battle, big. Votes appear only when you press "Reveal votes on screen" in Scoring → Run battles.</p>}
+
+        {mode === 'ranking' && cat && (
           <div className="stack reveal-box">
             <div className="row gap wrap">
               <label>Show top <input className="score-input" type="number" min={1} placeholder="all" value={d.top ?? ''} onChange={(e) => set({ top: e.target.value ? Number(e.target.value) : null, revealCount: 0 })} /></label>
@@ -137,13 +145,13 @@ export function DisplayControl({ state, eventId, sync }) {
           </div>
         )}
 
-        {(d.mode === 'message' || d.mode === 'logo') && (
-          <label>{d.mode === 'logo' ? 'Subtitle (optional)' : 'Message'}
+        {(mode === 'message' || mode === 'logo') && (
+          <label>{mode === 'logo' ? 'Subtitle (optional)' : 'Message'}
             <input value={d.message || ''} onChange={(e) => set({ message: e.target.value })} placeholder="e.g. Battle starts at 3:00 PM" />
           </label>
         )}
 
-        {d.mode === 'slides' && (
+        {mode === 'slides' && (
           <div className="stack">
             <div className="row wrap gap">
               {(d.slides || []).map((url, i) => (
@@ -160,7 +168,7 @@ export function DisplayControl({ state, eventId, sync }) {
           </div>
         )}
 
-        <LedLook d={d} cat={NEEDS_CAT.includes(d.mode) ? cat : null} set={set} token={sync.token} />
+        <LedLook d={d} cat={type ? cat : null} set={set} token={sync.token} />
       </section>
       <section className="card stack">
         <h2>Live preview</h2>

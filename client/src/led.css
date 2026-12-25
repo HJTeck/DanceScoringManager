@@ -72,24 +72,8 @@
 .led-dots i { box-sizing: border-box; width: 1em; height: 1em; border-radius: 50%; border: max(1px, .11em) solid var(--fg); }
 .led-dots i.on { background: var(--fg); }
 
-/* line-up */
-.led-card { --h: calc((38 * var(--u)) / var(--rows)); --f: min(var(--h) * .5, var(--u) * 4.4 / var(--cols)); flex: 1; display: grid; grid-auto-flow: column; column-gap: calc(var(--u) * 5); }
-.led-card-row { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--f) * 2) minmax(0, 1fr); align-items: center; font-size: var(--f); line-height: 1.2; border-bottom: 1px solid var(--hair); }
-.led-card-row.last { border-bottom: 0; }
-.led-card-row > span { text-align: center; font-size: .62em; color: var(--soft); }
-.led-card-side.a { text-align: right; } .led-card-row.now { font-weight: 600; } .led-card-side { min-width: 0; }
-.led-card-row .win { font-weight: 600; } .led-card-row .lose { opacity: .55; }
-.led-card-row.now > span { color: var(--bg); background: var(--fg); justify-self: center; padding: 0 .6em; font-weight: 600; }
-
-/* qualifiers */
-.led-seeds { --k: calc(var(--u) * 38 / var(--rows)); flex: 1; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: calc(var(--u) * 1.6) calc(var(--u) * 2.4); }
-.led-seed { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; font-size: min(calc(var(--k) * .24), calc(var(--u) * 14 / var(--cols))); line-height: 1.2; }
-.led-seed > .led-photo { flex: 1; width: 100%; margin-bottom: .25em; }
-.led-seed > div { display: flex; gap: .5em; min-width: 0; } .led-seed .led-fit { flex: 1; }
-.led-seed:not(.has-photo) > div { flex-direction: column; gap: 0; } .led-seed:not(.has-photo) .led-fit { flex: none; }
-
 /* two-sided bracket */
-.led-bracket { --hair: color-mix(in srgb, var(--fg) 45%, transparent); --line: max(1px, calc(var(--u) * .12)); --g: calc(var(--u) * 1.4); --f: min(var(--u) * 2.5, var(--u) * 14 / var(--most)); flex: 1; display: flex; align-items: stretch; }
+.led-bracket { --hair: color-mix(in srgb, var(--fg) 45%, transparent); --line: max(1px, calc(var(--u) * .12)); --g: calc(var(--u) * 1.4); --f: min(var(--u) * 2.5, var(--u) * 11 / var(--most)); --cf: calc(var(--u) * 2.9); --cw: calc(var(--u) * 21); flex: 1; display: flex; align-items: stretch; }
 .led-half { flex: 1; min-width: 0; display: flex; } .led-half:empty { display: none; }
 .led-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .led-col-name { flex: none; font-size: calc(var(--u) * 1.8); line-height: 1.4; text-align: center; color: var(--soft); white-space: nowrap; }
@@ -103,14 +87,23 @@
 .left .later .led-match-box::before { left: 0; } .right .later .led-match-box::before { right: 0; }
 .led-pair:not(.one)::after { content: ''; position: absolute; top: 25%; bottom: 25%; width: var(--line); background: var(--hair); }
 .left .led-pair::after { right: 0; } .right .led-pair::after { left: 0; }
-.led-slot { min-width: 0; height: 1.5em; line-height: 1.5; padding: 0 .5em; }
+.led-slot { display: flex; align-items: center; gap: .5em; min-width: 0; height: 1.5em; line-height: 1.5; padding: 0 .5em; }
+.led-slot > .led-fit { flex: 1; } .led-slot > b { flex: none; }
 .led-slot + .led-slot { border-top: var(--line) solid var(--hair); }
 .led-slot.win { font-weight: 600; } .led-slot.lose { opacity: .55; }
 .led-match.now { border-color: var(--fg); }
-.led-centre { flex: 0 0 calc(var(--u) * 21); display: flex; flex-direction: column; justify-content: center; position: relative; }
-.led-centre .led-match { flex: none; font-size: calc(var(--u) * 2.9); }
-.led-crown { position: absolute; bottom: calc(50% + var(--u) * 7.4); width: 100%; text-align: center; font-size: calc(var(--u) * 4.6); line-height: 1.05; font-weight: 600; }
+.led-centre { flex: 0 0 var(--cw); display: flex; flex-direction: column; justify-content: center; position: relative; }
+.led-centre .led-match { flex: none; font-size: var(--cf); }
+.led-crown { position: absolute; bottom: calc(50% + var(--cf) * 1.5 + var(--u) * 3); width: 100%; text-align: center; font-size: calc(var(--u) * 4.6); line-height: 1.05; font-weight: 600; }
 .led-crown span { display: block; font-size: calc(var(--u) * 1.8); line-height: 1.6; font-weight: 500; color: var(--soft); }
+/* top 32 and up: the first round, where every name is, gets the most width */
+.led-bracket.big { --g: calc(var(--u) * .9); --cw: calc(var(--u) * 14); } .big .led-col:not(.later) { flex: 1.6; }
+.big .later .flag { display: none; }
+.led-bracket:not(.big) .led-col:not(.later) { flex: 1.3; }
+/* semi-finals and final, or just a final: fill the screen */
+.led-bracket.small { --f: calc(var(--u) * 3.6); --cf: calc(var(--u) * 4); --cw: calc(var(--u) * 27); }
+.led-bracket.only { --cf: calc(var(--u) * 6.5); --cw: min(100%, var(--u) * 62); justify-content: center; }
+.only .led-crown { position: static; margin-bottom: calc(var(--u) * 1.4); } .only .led-centre .led-col-name { font-size: calc(var(--u) * 2.6); }
 
 /* 7 to smoke */
 .led-smoke .led-split { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: calc(var(--u) * 3.4); }
@@ -140,11 +133,14 @@
   .led-one { flex-direction: column; align-items: stretch; justify-content: flex-end; }
   .led-one-text { flex: none; } .led-one > .led-photo { flex: 1; width: 100%; order: 0; }
   .led-split, .led-smoke .led-split { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .led-next { flex-wrap: wrap; row-gap: 0; }
   .led:not(.led-smoke) > .led-duel { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
   .led:not(.led-smoke) > .led-duel .led-vs { flex-direction: row; } .led:not(.led-smoke) > .led-duel .led-vs::before, .led:not(.led-smoke) > .led-duel .led-vs::after { height: 1px; width: auto; }
-  .led-seeds { grid-template-columns: repeat(min(var(--cols), 4), minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); }
   .led:not(.led-smoke) > .led-duel .led-corner.a { text-align: left; align-items: flex-start; } .led:not(.led-smoke) .led-corner.a .led-votes, .led:not(.led-smoke) .led-corner.a .led-dots { flex-direction: row; }
-  .led-next { flex-wrap: wrap; row-gap: 0; }
-  .led-centre { flex-basis: calc(var(--u) * 15); }
+  /* one half above the final, the other below, so names keep their width */
+  .led-bracket { flex-direction: column; gap: calc(var(--u) * 1.4); }  .led-bracket.big { --f: calc(var(--u) * 1.08); } .led-half { min-height: 0; }
+  .led-centre { flex: none; align-self: center; width: min(100%, var(--u) * 30); } .only .led-centre { width: 100%; margin: auto 0; }
+  .led-crown { position: static; margin-bottom: calc(var(--u) * .6); }
+  .left .led-col:last-child .led-match-box::after, .right .led-col:first-child .led-match-box::after { display: none; }
 }
 .led-offline { position: absolute; bottom: 8px; right: 10px; color: #f59e0b; font-size: 12px; }

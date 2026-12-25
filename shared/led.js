@@ -35,6 +35,12 @@ function dimNeeded(text, hi, lo) {
   return Math.ceil(need * 100);
 }
 
+// A battle category has two LED screens: the bracket and the live matchup. Anything else shows the bracket. This also covers events saved with the older battle screens.
+export function screenMode(mode, cat) {
+  if (['battlelist', 'qualifiers'].includes(mode)) return 'bracket';
+  return cat?.type === 'battle' && ['stage', 'ranking'].includes(mode) ? 'bracket' : mode || 'logo';
+}
+
 // auto: result of readPicture, or null while the picture is loading or when there is none.
 export function ledTheme(display = {}, categoryId = null, auto = null) {
   const backdrop = (categoryId && display.catBackdrops?.[categoryId]) || display.backdrop || null;

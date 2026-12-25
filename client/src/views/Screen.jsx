@@ -9,7 +9,7 @@ import { showcaseRanking, participantsOf } from '../../../shared/scoring.js';
 import { fmt, Flag, From } from '../ui.jsx';
 import { fromText } from '../../../shared/countries.js';
 import { deriveBracket, deriveSmoke, tally, nextMatch } from '../../../shared/battle.js';
-import { ledTheme, readPicture } from '../../../shared/led.js';
+import { ledTheme, readPicture, screenMode } from '../../../shared/led.js';
 import { useTimer, clock } from './Smoke.jsx';
 
 // ---------- building blocks ----------
@@ -180,7 +180,7 @@ function Ranking({ state, cat, d, logo }) {
   );
 }
 
-// ---------- battle ----------
+// ---------- two dancers ----------
 
 function Corner({ side, p, state: phase, tag, votes }) {
   return (
@@ -194,7 +194,7 @@ function Corner({ side, p, state: phase, tag, votes }) {
   );
 }
 
-// Two dancers facing off, shared by battles and 7 to Smoke.
+// Two dancers facing off.
 function Duel({ id, a, b, winner, t, revealed, extension, tagA, tagB }) {
   const phase = (pid) => (winner ? (winner === pid ? 'win' : 'lose') : '');
   const label = (own, other) => (own || other ? own || '' : undefined); // an empty label keeps both names level
@@ -212,6 +212,9 @@ function Duel({ id, a, b, winner, t, revealed, extension, tagA, tagB }) {
   );
 }
 
+// ---------- battle ----------
+
+// The two dancers of the live battle, big. Vote counts show once the admin reveals them.
 function LiveBattle({ state, cat, logo }) {
   const br = deriveBracket(cat);
   const m = (cat.live && br.matches[cat.live.matchId]) || nextMatch(br);
@@ -233,43 +236,21 @@ function LiveBattle({ state, cat, logo }) {
   );
 }
 
-// Line-up: every pairing of the current round.
-function FightCard({ state, cat, logo }) {
-  const br = deriveBracket(cat);
-  const cur = (cat.live && br.matches[cat.live.matchId]) || nextMatch(br);
-  const round = br.rounds[cur ? cur.round : br.rounds.length - 1];
-  if (!round) return <div className="led"><Head title={cat.name} logo={logo} /><Poster title="Line-up coming soon" /></div>;
-  const cols = round.matches.length > 8 ? 2 : 1;
-  const perCol = Math.max(Math.ceil(round.matches.length / cols), 2);
-  const who = (m, k) => {
-    const p = state.participants[m[k]];
-    return <div className={`led-card-side ${k} ${m.winner ? (m.winner === m[k] ? 'win' : 'lose') : ''}`}><Fit text={p?.name || 'To be decided'}><Flag p={p} /></Fit></div>;
-  };
-  return (
-    <div className="led">
-      <Head title={cat.name} sub={round.name} logo={logo} />
-      <div className="led-sheet led-card" style={{ '--rows': perCol, '--cols': cols, gridTemplateRows: `repeat(${perCol}, 1fr)`, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-        {round.matches.map((m, i) => (
-          <div key={m.id} className={`led-card-row ${cur?.id === m.id ? 'now' : ''} ${(i + 1) % perCol === 0 || i === round.matches.length - 1 ? 'last' : ''}`}>
-            {who(m, 'a')}<span>{m.index + 1}</span>{who(m, 'b')}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// Bracket drawn from both sides towards the champion in the middle.
+// The whole bracket, for any size: drawn from both sides towards the champion in the middle.
+// The live battle is outlined; its vote counts show beside the names once the admin reveals them.
 function BracketBoard({ state, cat, logo }) {
   const br = deriveBracket(cat);
   if (!br.rounds.length) return <div className="led"><Head title={cat.name} logo={logo} /><Poster title="Bracket coming soon" /></div>;
   const side = br.rounds.slice(0, -1);
   const final = br.rounds[br.rounds.length - 1].matches[0];
+  const live = cat.live && br.matches[cat.live.matchId];
+  const votes = live && cat.live.revealed ? tally(state, cat, live, cat.live.attempt || 0) : null;
   const slot = (m, id, k) => {
     const p = state.participants[id];
-    return <div key={k} className={`led-slot ${m.winner ? (m.winner === id ? 'win' : 'lose') : ''}`}>{p && <Fit text={p.name}><Flag p={p} /></Fit>}</div>;
+    const count = votes && m === live ? votes[k] : null;
+    return <div key={k} className={`led-slot ${m.winner ? (m.winner === id ? 'win' : 'lose') : ''}`}>{p && <Fit text={p.name} className={count === null ? '' : 'voted'}><Flag p={p} /></Fit>}{p && count !== null && <b>{count}</b>}</div>;
   };
-  const match = (m) => <div key={m.id} className={`led-match ${cat.live?.matchId === m.id ? 'now' : ''}`}>{slot(m, m.a, 'a')}{slot(m, m.b, 'b')}</div>;
+  const match = (m) => <div key={m.id} className={`led-match ${m === live ? 'now' : ''}`}>{slot(m, m.a, 'a')}{slot(m, m.b, 'b')}</div>;
   const column = (r, right) => {
     const half = r.matches.length / 2;
     const list = right ? r.matches.slice(half) : r.matches.slice(0, half);
@@ -287,7 +268,7 @@ function BracketBoard({ state, cat, logo }) {
   return (
     <div className="led">
       <Head title={cat.name} sub="Bracket" logo={logo} />
-      <div className="led-sheet led-bracket" style={{ '--most': most }}>
+      <div className={`led-sheet led-bracket ${!side.length ? 'only' : most === 1 ? 'small' : most > 4 ? 'big' : ''}`} style={{ '--most': most }}>
         <div className="led-half left">{side.map((r) => column(r, false))}</div>
         <div className="led-centre">
           {champ && <div className="led-crown"><span>Champion</span><Fit text={champ.name} lines={2} /></div>}
@@ -295,28 +276,6 @@ function BracketBoard({ state, cat, logo }) {
           {match(final)}
         </div>
         <div className="led-half right">{[...side].reverse().map((r) => column(r, true))}</div>
-      </div>
-    </div>
-  );
-}
-
-function Qualifiers({ state, cat, logo }) {
-  const seeds = cat.bracket?.seeds || [];
-  if (!seeds.length) return <div className="led"><Head title={cat.name} logo={logo} /><Poster title="Qualifiers coming soon" /></div>;
-  const cols = seeds.length <= 4 ? (seeds.some((id) => state.participants[id]?.photo) ? 4 : 2) : seeds.length <= 16 ? 4 : 8;
-  return (
-    <div className="led">
-      <Head title={cat.name} sub={`Top ${seeds.length}`} logo={logo} />
-      <div className="led-sheet led-seeds" style={{ '--cols': cols, '--rows': Math.ceil(seeds.length / cols) }}>
-        {seeds.map((id, i) => {
-          const p = state.participants[id];
-          return (
-            <div key={id} className={`led-seed ${p?.photo ? 'has-photo' : ''}`}>
-              <Photo p={p} />
-              <div><b>{i + 1}</b><Fit text={p?.name}><Flag p={p} /></Fit></div>
-            </div>
-          );
-        })}
       </div>
     </div>
   );
@@ -374,12 +333,12 @@ function Slides({ slides, seconds }) {
   return <img key={slides[i % slides.length]} className="led-slide" src={slides[i % slides.length]} alt="" />;
 }
 
-const BY_MODE = { ranking: Ranking, stage: Stage, smoke: Smoke, battle: LiveBattle, bracket: BracketBoard, battlelist: FightCard, qualifiers: Qualifiers };
+const BY_MODE = { ranking: Ranking, stage: Stage, smoke: Smoke, battle: LiveBattle, bracket: BracketBoard };
 
 export default function Screen({ state, event }) {
   const d = event?.display || {};
   const cat = state?.categories[d.categoryId]; // no state yet while the page is loading
-  const mode = d.mode || 'logo';
+  const mode = screenMode(d.mode, cat);
   const View = cat && BY_MODE[mode];
   const catId = View ? cat.id : null;
   const { backdrop, dim, vars } = ledTheme(d, catId, usePicture(ledTheme(d, catId).backdrop));

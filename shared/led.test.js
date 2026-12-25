@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ledTheme, readPicture } from './led.js';
+import { ledTheme, readPicture, screenMode } from './led.js';
 
 const px = (...greys) => greys.flatMap((g) => Array.from({ length: 20 }, () => [g, g, g, 255]).flat());
 
@@ -25,4 +25,14 @@ test('LED theme: category background wins, manual choices beat automatic, bad va
   assert.equal(ledTheme({ ...d, dim: 500 }).dim, 80);
   assert.equal(ledTheme({ ...d, dim: 'x', text: 'red' }, null, auto).dim, 5);
   assert.equal(ledTheme({ text: 'black' }).text, 'white'); // no picture: the plain dark screen
+});
+
+test('a battle category shows its bracket or the live matchup on the LED', () => {
+  const battle = { type: 'battle' };
+  for (const m of ['battlelist', 'qualifiers', 'bracket', 'stage', 'ranking']) assert.equal(screenMode(m, battle), 'bracket');
+  assert.equal(screenMode('battle', battle), 'battle');
+  assert.equal(screenMode('battlelist', undefined), 'bracket');
+  assert.equal(screenMode('slides', battle), 'slides'); // general screens still work
+  assert.equal(screenMode(undefined, battle), 'logo');
+  for (const m of ['stage', 'ranking']) assert.equal(screenMode(m, { type: 'showcase' }), m);
 });
