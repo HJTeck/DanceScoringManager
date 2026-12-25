@@ -1,7 +1,7 @@
 // Showcase views shared by Admin (editable) and Monitor (read-only).
 import React, { useState } from 'react';
 import { countryName } from '../../../shared/countries.js';
-import { participantsOf, judgesOf, judgeSheet, maxTotalPerJudge, scoringChecks, showcaseRanking, stageIds } from '../../../shared/scoring.js';
+import { participantsOf, judgesOf, judgeSheet, maxTotalPerJudge, scoringChecks, showcaseRanking, stageIds, stageLanes } from '../../../shared/scoring.js';
 import { Who, fmt, Empty, downloadFile, csv } from '../ui.jsx';
 
 export function ScoringGrid({ state, catId, canEdit, dispatch }) {
@@ -16,6 +16,8 @@ export function ScoringGrid({ state, catId, canEdit, dispatch }) {
   const max = maxTotalPerJudge(cat);
   const done = chk.total - chk.missing;
   const onStage = stageIds(cat).map((id) => state.participants[id]).filter(Boolean);
+  const upNext = onStage.length ? stageLanes(state, cat, 1).flatMap((l) => l.next) : [];
+  const list = (people) => people.map((p) => `#${p.number} ${p.name}`).join(', ');
 
   function toggleLock() {
     if (!cat.locked && chk.missing > 0) {
@@ -32,7 +34,8 @@ export function ScoringGrid({ state, catId, canEdit, dispatch }) {
         <div className="stat"><b>{done}</b>/{chk.total} score sheets submitted</div>
         {chk.outliers > 0 && <div className="stat warn">⚠ {chk.outliers} sheet{chk.outliers > 1 ? 's' : ''} far from the rest of the panel — check for wrong participant</div>}
         <div className="spacer" />
-        {onStage.length > 0 && <div className="stat">On stage: <b>{onStage.map((p) => `#${p.number} ${p.name}`).join(', ')}</b></div>}
+        {onStage.length > 0 && <div className="stat">On stage: <b>{list(onStage)}</b></div>}
+        {upNext.length > 0 && <div className="stat">Up next: <b>{list(upNext)}</b></div>}
         {canEdit ? (
           <button className={`btn ${cat.locked ? 'danger' : ''}`} onClick={toggleLock}>
             {cat.locked ? '🔒 Locked — tap to unlock' : '🔓 Open — tap to lock'}

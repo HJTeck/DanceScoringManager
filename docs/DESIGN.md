@@ -83,6 +83,8 @@ battle audition (one dancer, or one per judge), battle bracket (any size) or liv
 `shared/led.js` reads the picture and picks white or black text plus just enough softening to keep it readable; admin can
 override both. All words sit on translucent cards (blurred over a picture, a faint light tint on plain dark). One background for the event,
 optionally one per category. Names shrink or wrap so they are never cut off; layouts restack on upright LEDs.
+All names and flags in a bracket share one size, the final is bigger; only a name too long for that is shrunk alone.
+The showcase screen shows only the performer; who is next is on the MC, monitor and admin pages.
 Participant photos shown when available.
 
 ## Safeguards (from the trial event)

@@ -36,38 +36,62 @@ export function usePicture(url) {
   return read.url === url ? read : null;
 }
 
-// Text that shrinks until it fits its box, so long names are shown in full. A single line that would
+// Shrink one text until it fits its box, so long names are shown in full. A single line that would
 // become too small to read breaks into two lines instead.
+function fitText(el, lines = 1) {
+  el.style.fontSize = '';
+  el.classList.remove('two');
+  if (!el.clientWidth) return;
+  const base = parseFloat(getComputedStyle(el).fontSize);
+  const shrink = (max, allowed) => {
+    const tooBig = () => el.scrollWidth > el.clientWidth || (allowed > 1 && el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) * (allowed + 0.2));
+    const at = (k) => { el.style.fontSize = `${base * k}px`; return !tooBig(); };
+    if (at(max)) return max;
+    let lo = 0.2, hi = max;
+    for (let n = 0; n < 7; n++) { const mid = (lo + hi) / 2; if (at(mid)) lo = mid; else hi = mid; }
+    at(lo);
+    return lo;
+  };
+  if (shrink(1, lines) >= 0.62 || lines > 1) return;
+  el.classList.add('two');
+  shrink(0.62, 2);
+}
+
+// Run a fitting step now, when the box changes size, and once the font has loaded.
+function useFitting(ref, box, fit, deps) {
+  useLayoutEffect(() => {
+    const run = () => ref.current && fit(ref.current);
+    run();
+    const ro = new ResizeObserver(run);
+    ro.observe(box(ref.current));
+    let alive = true;
+    document.fonts?.ready.then(() => alive && run());
+    return () => { alive = false; ro.disconnect(); };
+  }, deps);
+}
+
 function Fit({ text, lines = 1, className = '', children }) {
   const ref = useRef(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const shrink = (base, max, allowed) => {
-      const tooBig = () => el.scrollWidth > el.clientWidth || (allowed > 1 && el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) * (allowed + 0.2));
-      const at = (k) => { el.style.fontSize = `${base * k}px`; return !tooBig(); };
-      if (at(max)) return max;
-      let lo = 0.2, hi = max;
-      for (let n = 0; n < 7; n++) { const mid = (lo + hi) / 2; if (at(mid)) lo = mid; else hi = mid; }
-      at(lo);
-      return lo;
-    };
-    const fit = () => {
-      el.style.fontSize = '';
-      el.classList.remove('two');
-      if (!el.clientWidth) return;
-      const base = parseFloat(getComputedStyle(el).fontSize);
-      if (shrink(base, 1, lines) >= 0.62 || lines > 1) return;
-      el.classList.add('two');
-      shrink(base, 0.62, 2);
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el.parentElement);
-    let alive = true;
-    document.fonts?.ready.then(() => alive && fit());
-    return () => { alive = false; ro.disconnect(); };
-  }, [text, lines, className]);
+  useFitting(ref, (el) => el.parentElement, (el) => fitText(el, lines), [text, lines, className]);
   return <div ref={ref} className={`led-fit ${lines > 1 ? 'multi' : ''} ${className}`}>{children}{text}</div>;
+}
+
+// One size for all names in a bracket: the biggest at which they fit. A name too long even at the
+// smallest size is shrunk alone, so it doesn't make everybody else small. The final has its own size.
+const SMALLEST = 0.72;
+function sameSize(board) {
+  for (const [area, key] of [['.led-half', '--k'], ['.led-centre', '--kc']]) {
+    const names = [...board.querySelectorAll(`${area} .led-slot .led-fit`)];
+    const fits = (el) => el.scrollWidth <= el.clientWidth;
+    const size = (k) => board.style.setProperty(key, k);
+    for (const el of names) { el.style.fontSize = ''; el.classList.remove('two'); }
+    size(SMALLEST);
+    const long = names.filter((el) => !fits(el));
+    const rest = names.filter((el) => !long.includes(el));
+    let k = 1;
+    for (size(k); k > SMALLEST && !rest.every(fits); size(k)) k = Math.max(SMALLEST, k - 0.04);
+    long.forEach((el) => fitText(el));
+  }
 }
 
 function Head({ title, sub, logo, children }) {
@@ -129,6 +153,7 @@ function Champion({ title, p, line, logo }) {
   );
 }
 
+// 7 to Smoke only: the showcase screen shows nobody but the performer.
 const Next = ({ people }) => (
   <div className="led-sheet led-next"><span>Up next</span>{people.map((p) => <Fit key={p.id} text={p.name}><Flag p={p} /></Fit>)}</div>
 );
@@ -171,12 +196,12 @@ function Stage({ state, cat, logo }) {
       <Head title={cat.name} sub={[audition && 'Audition', place || (together && 'Starting soon')].filter(Boolean).join(' · ')} logo={logo} />
       {together ? <Together lanes={lanes} state={state} />
         : now.length ? <One p={now[0]} tag="On stage" /> : <Poster title="Starting soon" />}
-      {!together && next.length > 0 && (audition ? (
+      {!together && audition && next.length > 0 && (
         <div className="led-sheet led-line">
           <span>Up next</span>
           {next.map((p) => <div key={p.id}><b>#{p.number}</b><Fit text={p.name}><Flag p={p} /></Fit></div>)}
         </div>
-      ) : <Next people={next.slice(0, 1)} />)}
+      )}
     </div>
   );
 }
@@ -274,6 +299,9 @@ function LiveBattle({ state, cat, logo }) {
 // The live battle is outlined; its vote counts show beside the names once the admin reveals them.
 function BracketBoard({ state, cat, logo }) {
   const br = deriveBracket(cat);
+  const board = useRef(null);
+  const names = br.rounds.flatMap((r) => r.matches.flatMap((m) => [m.a, m.b, m.winner])).map((id) => state.participants[id]?.name).join('|');
+  useFitting(board, (el) => el || document.body, sameSize, [cat.id, names, cat.live?.matchId, cat.live?.revealed]);
   if (!br.rounds.length) return <div className="led"><Head title={cat.name} logo={logo} /><Poster title="Bracket coming soon" /></div>;
   const side = br.rounds.slice(0, -1);
   const final = br.rounds[br.rounds.length - 1].matches[0];
@@ -282,7 +310,7 @@ function BracketBoard({ state, cat, logo }) {
   const slot = (m, id, k) => {
     const p = state.participants[id];
     const count = votes && m === live ? votes[k] : null;
-    return <div key={k} className={`led-slot ${m.winner ? (m.winner === id ? 'win' : 'lose') : ''}`}>{p && <Fit text={p.name} className={count === null ? '' : 'voted'}><Flag p={p} /></Fit>}{p && count !== null && <b>{count}</b>}</div>;
+    return <div key={k} className={`led-slot ${m.winner ? (m.winner === id ? 'win' : 'lose') : ''}`}>{p && <><Flag p={p} /><div className="led-fit">{p.name}</div></>}{p && count !== null && <b>{count}</b>}</div>;
   };
   const match = (m) => <div key={m.id} className={`led-match ${m === live ? 'now' : ''}`}>{slot(m, m.a, 'a')}{slot(m, m.b, 'b')}</div>;
   const column = (r, right) => {
@@ -302,7 +330,7 @@ function BracketBoard({ state, cat, logo }) {
   return (
     <div className="led">
       <Head title={cat.name} sub="Bracket" logo={logo} />
-      <div className={`led-sheet led-bracket ${!side.length ? 'only' : most === 1 ? 'small' : most > 4 ? 'big' : ''}`} style={{ '--most': most }}>
+      <div ref={board} className={`led-sheet led-bracket ${!side.length ? 'only' : most === 1 ? 'small' : most > 4 ? 'big' : ''}`} style={{ '--most': most }}>
         <div className="led-half left">{side.map((r) => column(r, false))}</div>
         <div className="led-centre">
           {champ && <div className="led-crown"><span>Champion</span><Fit text={champ.name} lines={2} /></div>}
