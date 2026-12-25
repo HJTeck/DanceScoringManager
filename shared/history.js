@@ -65,7 +65,7 @@ export function describeOp(op, state) {
       const label = (k, v) => ({
         mode: `showing "${v}"`, categoryId: `category ${state.categories[v]?.name || '–'}`, revealCount: `${v} places revealed`,
         message: `message "${v}"`, top: `top ${v ?? 'all'}`, showScores: `scores ${v ? 'shown' : 'hidden'}`,
-      }[k] || `${{ slides: 'slides', backdrop: 'backdrop', slideSeconds: 'slide timing' }[k] || k} changed`);
+      }[k] || `${{ slides: 'slides', backdrop: 'background', catBackdrops: 'category background', dim: 'background softening', text: 'text colour', slideSeconds: 'slide timing' }[k] || k} changed`);
       return `LED: ${Object.entries(p.patch || {}).map(([k, v]) => label(k, v)).join(', ')}`;
     }
     case 'entity.put': return `Added ${ONE[p.coll]} ${p.value?.name ?? ''}`;

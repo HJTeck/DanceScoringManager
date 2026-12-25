@@ -74,7 +74,11 @@ be fully installable.
 
 ## Display (LED, custom size)
 Modes: logo/idle, sponsor slides, now performing, showcase ranking (revealed from last to first),
-battle matchup, bracket, 7-to-smoke board. Default dark theme; organiser backdrop image later.
+battle matchup, bracket, 7-to-smoke board. Minimal look (`client/src/led.css`,
+`views/Screen.jsx`): the organiser's background is the design, so the screen adds type only and no colours of its own.
+`shared/led.js` reads the picture and picks white or black text plus just enough softening to keep it readable; admin can
+override both. All words sit on translucent cards (blurred over a picture, a faint light tint on plain dark). One background for the event,
+optionally one per category. Names shrink or wrap so they are never cut off; layouts restack on upright LEDs.
 Participant photos shown when available.
 
 ## Safeguards (from the trial event)

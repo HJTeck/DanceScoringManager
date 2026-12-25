@@ -299,11 +299,11 @@ export function VoteTable({ state, cat, m, t, canEdit, vote }) {
 }
 
 // ---------------- Bracket tree, battle list, exports ----------------
-export function BracketTree({ state, cat, big = false }) {
+export function BracketTree({ state, cat }) {
   const br = deriveBracket(cat);
   if (!br.rounds.length) return <Empty>No bracket yet.</Empty>;
   return (
-    <div className={`bracket ${big ? 'big' : ''}`}>
+    <div className="bracket">
       {br.rounds.map((r) => (
         <div key={r.index} className="b-round">
           <div className="b-title">{r.name}</div>

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api, uploadImage } from '../sync.js';
-import Screen from '../views/Screen.jsx';
+import Screen, { usePicture } from '../views/Screen.jsx';
 import { showcaseRanking } from '../../../shared/scoring.js';
 import { describeOp } from '../../../shared/history.js';
+import { ledTheme } from '../../../shared/led.js';
 import { eventCategories, Select, Empty } from '../ui.jsx';
 
 const MODES = [
@@ -23,6 +24,61 @@ const BATTLE_MODES = ['qualifiers', 'battlelist', 'battle', 'bracket'];
 export function ScreenPreview({ state, event }) {
   return (
     <div className="preview-box"><div className="preview-inner"><Screen state={state} event={event} /></div></div>
+  );
+}
+
+// Range inputs fire on every small movement: keep that local and save once, when released.
+function OnRelease({ value, onSave, ...props }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const save = () => { if (String(v) !== String(value)) onSave(v); };
+  return <input {...props} value={v} onChange={(e) => setV(e.target.value)} onPointerUp={save} onKeyUp={save} onBlur={save} />;
+}
+
+function LedLook({ d, cat, set, token }) {
+  const [err, setErr] = useState('');
+  const own = cat && d.catBackdrops?.[cat.id];
+  const { backdrop, dim } = ledTheme(d, cat?.id, usePicture(ledTheme(d, cat?.id).backdrop));
+  const autoDim = d.dim === null || d.dim === undefined;
+  const pick = (save) => async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try { setErr(''); save(await uploadImage(f, token)); } catch (x) { setErr(x.message || 'Upload failed'); }
+  };
+  const setCat = (url) => set({ catBackdrops: { ...(d.catBackdrops || {}), [cat.id]: url } });
+  return (
+    <div className="stack led-look">
+      <h3>Background</h3>
+      <div className="row gap wrap">
+        <label className="btn small">{d.backdrop ? 'Change background' : 'Upload background'}<input type="file" accept="image/*" hidden onChange={pick((url) => set({ backdrop: url }))} /></label>
+        {d.backdrop && <button className="btn small" onClick={() => set({ backdrop: null })}>Remove</button>}
+        <span className="muted small">Used on every screen</span>
+      </div>
+      {cat && (
+        <div className="row gap wrap">
+          <label className="btn small">{own ? 'Change' : 'Upload'} background for {cat.name}<input type="file" accept="image/*" hidden onChange={pick(setCat)} /></label>
+          {own && <button className="btn small" onClick={() => setCat(null)}>Remove</button>}
+          <span className="muted small">{own ? 'This category uses its own' : 'Optional: only for this category'}</span>
+        </div>
+      )}
+      {err && <div className="error">{err}</div>}
+      {backdrop && (
+        <>
+          <div className="row gap wrap">
+            <span>Text colour</span>
+            {[[null, 'Automatic'], ['white', 'White'], ['black', 'Black']].map(([v, l]) => (
+              <button key={l} className={`btn small ${(d.text || null) === v ? 'primary' : ''}`} onClick={() => set({ text: v })}>{l}</button>
+            ))}
+          </div>
+          <label>Soften the background: {dim}%{autoDim ? ' (automatic)' : ''}
+            <OnRelease type="range" min={0} max={80} step={1} value={dim} onSave={(v) => set({ dim: Number(v) })} />
+          </label>
+          {!autoDim && <button className="btn small" onClick={() => set({ dim: null })}>Set softening automatically</button>}
+        </>
+      )}
+      <p className="muted small">Best: a picture the same shape as your LED (1920 × 1080 for a normal wide screen), under 8 MB. Edges are cropped if the shape is different. The text turns white or black to suit the picture.</p>
+    </div>
   );
 }
 
@@ -104,13 +160,7 @@ export function DisplayControl({ state, eventId, sync }) {
           </div>
         )}
 
-        <h3>Backdrop</h3>
-        <div className="row gap">
-          <label className="btn small">{d.backdrop ? 'Change backdrop' : 'Upload LED backdrop'}
-            <input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ backdrop: await uploadImage(f, sync.token) }); }} />
-          </label>
-          {d.backdrop && <button className="btn small" onClick={() => set({ backdrop: null })}>Use default dark</button>}
-        </div>
+        <LedLook d={d} cat={NEEDS_CAT.includes(d.mode) ? cat : null} set={set} token={sync.token} />
       </section>
       <section className="card stack">
         <h2>Live preview</h2>
