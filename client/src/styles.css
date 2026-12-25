@@ -77,6 +77,10 @@ table.grid { width: 100%; border-collapse: collapse; }
 .grid td.rank { font-weight: 800; font-size: 18px; }
 .grid tr.on-stage td:first-child { box-shadow: inset 4px 0 var(--bad); }
 .grid tr.tie { background: #2a1a0544; }
+/* tables read on phones: names wrap so the total is always on screen */
+.grid.fit td.left { white-space: normal; overflow-wrap: anywhere; width: 100%; } .grid.fit th { white-space: normal; }
+.crit-line { display: none; flex-wrap: wrap; gap: 0 12px; margin: 4px 0 0 38px; }
+@media (max-width: 600px) { .grid.fit .crit { display: none; } .crit-line { display: flex; } }
 .grid.history td { white-space: normal; font-size: 13px; }
 .cell.clickable { cursor: pointer; } .cell.clickable:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cell-done { background: #14532d55; } .cell-unsent { background: #1e3a8a55; } .cell-partial { background: #78350f55; } .cell-empty { color: var(--muted); }

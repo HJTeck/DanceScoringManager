@@ -96,7 +96,7 @@ function PublicShowcase({ state, cat }) {
   const rows = rankingOf(state, cat);
   return (
     <div className="table-wrap">
-      <table className="grid results">
+      <table className="grid results fit">
         <thead><tr><th>Rank</th><th className="left">Dancer</th><th>Total</th></tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -149,7 +149,7 @@ function PublicBattle({ state, cat }) {
         <details className="card">
           <summary>Audition scores</summary>
           <div className="table-wrap">
-            <table className="grid results">
+            <table className="grid results fit">
               <thead><tr><th>Rank</th><th className="left">Dancer</th><th>Total</th></tr></thead>
               <tbody>{audition.map((r) => <tr key={r.participant.id}><td className="rank">{r.rank}</td><td className="left"><Who p={r.participant} size={28} /></td><td className="total">{fmt(r.total)}</td></tr>)}</tbody>
             </table>
@@ -177,7 +177,7 @@ function PublicSmoke({ state, cat }) {
       {!sm.champion && remaining !== null && <div className="pub-timer">{clock(remaining)}</div>}
       {sm.current && <Versus state={state} m={sm.current} label={`BATTLE ${sm.current.index + 1}`} />}
       <div className="table-wrap">
-        <table className="grid results">
+        <table className="grid results fit">
           <thead><tr><th className="left">Dancer</th><th>Points</th></tr></thead>
           <tbody>
             {sm.standings.map((x) => (

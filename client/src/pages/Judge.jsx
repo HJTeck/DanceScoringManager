@@ -228,16 +228,19 @@ function MyRanking({ state, cat, me }) {
   return (
     <div className="card">
       <p className="muted small">Based on your own scores only. Other judges' scores are private.</p>
-      <table className="grid results">
-        <thead><tr><th>#</th><th className="left">Participant</th>{cat.criteria.map((k) => <th key={k.id}>{k.name}</th>)}<th>Total</th></tr></thead>
+      <table className="grid results fit">
+        <thead><tr><th>#</th><th className="left">Participant</th>{cat.criteria.map((k) => <th key={k.id} className="crit">{k.name}</th>)}<th>Total</th></tr></thead>
         <tbody>
           {rows.map((r) => {
             const sh = r.perJudge[me.id];
             return (
               <tr key={r.participant.id} className={sh.complete ? '' : 'muted'}>
                 <td className="rank">{sh.started ? r.rank : '–'}</td>
-                <td className="left"><Who p={r.participant} size={28} /></td>
-                {cat.criteria.map((k) => <td key={k.id}>{fmt(sh.values[k.id])}</td>)}
+                <td className="left">
+                  <Who p={r.participant} size={28} />
+                  {cat.criteria.length > 1 && <div className="crit-line muted small">{cat.criteria.map((k) => <span key={k.id}>{k.name} {fmt(sh.values[k.id])}</span>)}</div>}
+                </td>
+                {cat.criteria.map((k) => <td key={k.id} className="crit">{fmt(sh.values[k.id])}</td>)}
                 <td className="total">{fmt(sh.total)}</td>
               </tr>
             );
