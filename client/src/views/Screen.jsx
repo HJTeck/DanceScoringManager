@@ -5,7 +5,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '@fontsource/barlow-condensed/500';
 import '@fontsource/barlow-condensed/600';
 import '../led.css';
-import { showcaseRanking, stageGroups, stageIds, isAssignedAudition, judgesForParticipant } from '../../../shared/scoring.js';
+import { showcaseRanking, stageGroups, stageIds, stageLanes, isAssignedAudition } from '../../../shared/scoring.js';
 import { fmt, Flag, From } from '../ui.jsx';
 import { fromText } from '../../../shared/countries.js';
 import { deriveBracket, deriveSmoke, tally, nextMatch } from '../../../shared/battle.js';
@@ -135,19 +135,13 @@ const Next = ({ people }) => (
 
 // ---------- now performing: showcase and battle audition ----------
 
-const AHEAD = 5; // how many waiting dancers an audition shows, so they can get ready
-
 // Several dancers at once, each in front of their own judge, with that judge's next dancers below.
-function Together({ now, later, state, cat }) {
-  const judgeOf = (p) => judgesForParticipant(cat, p)[0] ?? null;
-  const cols = [...(cat.judgeIds || []), null]
-    .map((j) => ({ j, p: now.find((x) => judgeOf(x) === j), queue: later.filter((x) => judgeOf(x) === j).slice(0, AHEAD) }))
-    .filter((c) => c.p || (c.j && c.queue.length));
+function Together({ lanes, state }) {
   const judge = (j) => state.judges[j]?.name || '';
-  const photos = now.some((p) => p.photo) ? 'photos' : ''; // also on the text, so it is fitted again when a photo arrives
+  const photos = lanes.some((l) => l.now?.photo) ? 'photos' : ''; // also on the text, so it is fitted again when a photo arrives
   return (
-    <div className={`led-together ${photos}`} style={{ '--n': cols.length }} key={now[0]?.id}>
-      {cols.map(({ j, p, queue }) => (
+    <div className={`led-together ${photos}`} style={{ '--n': lanes.length }} key={lanes[0]?.now?.id}>
+      {lanes.map(({ judgeId: j, now: p, next: queue }) => (
         <div key={j || 'none'} className="led-sheet">
           {j && <Fit className={`led-tag ${photos}`} text={/^judge\b/i.test(judge(j)) ? judge(j) : `Judge ${judge(j)}`} />}
           {p && <><Photo p={p} /><Fit className={`led-name ${photos}`} text={p.name} lines={2} /><Fit className={`led-origin ${photos}`} text={['#' + p.number, fromText(p)].filter(Boolean).join('  ')} /></>}
@@ -167,21 +161,22 @@ function Stage({ state, cat, logo }) {
   const groups = stageGroups(state, cat);
   const now = stageIds(cat).map((id) => state.participants[id]).filter(Boolean);
   const at = groups.findIndex((g) => g.some((p) => now.includes(p)));
-  const later = groups.slice(at + 1).flat();
+  const lanes = stageLanes(state, cat);
+  const next = lanes[0]?.next || [];
   const together = isAssignedAudition(cat);
   const audition = cat.type === 'battle';
   const place = at >= 0 ? `${together ? 'Round ' : ''}${at + 1} of ${groups.length}` : null;
   return (
     <div className="led">
       <Head title={cat.name} sub={[audition && 'Audition', place || (together && 'Starting soon')].filter(Boolean).join(' · ')} logo={logo} />
-      {together ? <Together now={now} later={later} state={state} cat={cat} />
+      {together ? <Together lanes={lanes} state={state} />
         : now.length ? <One p={now[0]} tag="On stage" /> : <Poster title="Starting soon" />}
-      {!together && later.length > 0 && (audition ? (
+      {!together && next.length > 0 && (audition ? (
         <div className="led-sheet led-line">
           <span>Up next</span>
-          {later.slice(0, AHEAD).map((p) => <div key={p.id}><b>#{p.number}</b><Fit text={p.name}><Flag p={p} /></Fit></div>)}
+          {next.map((p) => <div key={p.id}><b>#{p.number}</b><Fit text={p.name}><Flag p={p} /></Fit></div>)}
         </div>
-      ) : <Next people={later.slice(0, 1)} />)}
+      ) : <Next people={next.slice(0, 1)} />)}
     </div>
   );
 }

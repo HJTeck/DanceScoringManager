@@ -63,6 +63,19 @@ export function stageGroups(s, cat) {
 // Everyone on stage now (usually one dancer; several when each judge scores their own dancer).
 export const stageIds = (cat) => cat?.stage?.currentIds ?? [cat?.stage?.currentId].filter(Boolean);
 
+// The stage as lanes: who dances now and who gets ready next. One lane, or one per judge when each judge
+// scores their own dancer. A dancer without a judge gets a lane only while on stage.
+export function stageLanes(s, cat, ahead = 5) {
+  const groups = stageGroups(s, cat);
+  const now = stageIds(cat).map((id) => s.participants[id]).filter(Boolean);
+  const later = groups.slice(groups.findIndex((g) => g.some((p) => now.includes(p))) + 1).flat();
+  if (!isAssignedAudition(cat)) return [{ judgeId: null, now: now[0] || null, next: later.slice(0, ahead) }];
+  const judgeOf = (p) => judgesForParticipant(cat, p)[0] ?? null;
+  return [...(cat.judgeIds || []), null]
+    .map((j) => ({ judgeId: j, now: now.find((p) => judgeOf(p) === j) || null, next: j ? later.filter((p) => judgeOf(p) === j).slice(0, ahead) : [] }))
+    .filter((l) => l.now || l.next.length);
+}
+
 export const maxTotalPerJudge = (cat) => (cat.criteria || []).reduce((a, c) => a + Number(c.max || 0), 0);
 
 // Showcase ranking. opts.onlyJudgeId -> ranking based on that judge's scores only (judge view).

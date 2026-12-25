@@ -65,17 +65,19 @@ export default function PublicPage() {
 // Totals are worked out by the hub/cloud; individual judges' scores are never sent here.
 const rankingOf = (state, cat) => (state.rankings?.[cat.id] || []).map((r) => ({ ...r, participant: state.participants[r.id] })).filter((r) => r.participant);
 
+// On stage now and the next five to get ready: one list, or one per judge when several dance together.
 function NowNext({ state, cat }) {
-  const order = participantsOf(state, cat.id);
-  const find = (ids) => ids.map((id) => state.participants[id]).filter(Boolean);
-  const cur = find(stageIds(cat));
-  const nextIds = cat.stage?.nextIds ?? [cat.stage?.nextId ?? (cur.length ? order[order.indexOf(cur[0]) + 1]?.id : null)];
-  const next = find(nextIds);
-  if (!cur.length && !next.length) return null;
+  const P = (id) => state.participants[id];
+  const lanes = (state.lanes?.[cat.id] || []).map((l) => ({ now: P(l.now), next: l.next.map(P).filter(Boolean) }));
+  if (!lanes.some((l) => l.now)) return null; // not started, or over
   return (
-    <div className="pub-now card">
-      {cur.length > 0 && <div><div className="muted small">ON STAGE NOW</div>{cur.map((p) => <Who key={p.id} p={p} size={48} />)}</div>}
-      {next.length > 0 && <div><div className="muted small">UP NEXT</div>{next.map((p) => <Who key={p.id} p={p} size={36} />)}</div>}
+    <div className="pub-lanes">
+      {lanes.map(({ now, next }, i) => (
+        <div key={i} className="pub-now card">
+          {now && <div><div className="muted small">ON STAGE NOW</div><Who p={now} size={48} /></div>}
+          {next.length > 0 && <div><div className="muted small">UP NEXT</div>{next.map((p) => <div key={p.id} className="pub-next"><b>#{p.number}</b><span><Flag p={p} />{p.name}</span></div>)}</div>}
+        </div>
+      ))}
     </div>
   );
 }

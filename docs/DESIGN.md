@@ -65,6 +65,7 @@ be fully installable.
 - Whole panel: dancers perform one by one. Assigned: one dancer per judge performs at the same time; round 1 is every
   judge's first dancer, round 2 their second (`stageGroups()` in `shared/scoring.js`). MC or admin moves the rounds.
   The LED lists the next five dancers with their numbers: under each judge, or along the bottom when one by one.
+  The public page shows the same lists without judge names (`stageLanes()`, sent as `lanes` by `publicState()`).
 - Admin hand-picks who advances and the bracket size (no byes needed).
 - Seeding: 1 vs last, 2 vs second-last by default; admin can set manually.
 - Each battle: judges vote Left / Right / Tie on device, or admin keys hand signals.

@@ -2,7 +2,7 @@
 // State is changed ONLY by applying operations ("ops"). Each op = { id, type, payload, actor, ts, seq }.
 
 import { deriveBracket, deriveSmoke, matchesOf, canVote, voteKey } from './battle.js';
-import { showcaseRanking } from './scoring.js';
+import { showcaseRanking, stageLanes } from './scoring.js';
 
 export const COLLECTIONS = ['events', 'judges', 'categories', 'participants'];
 
@@ -277,7 +277,7 @@ export function apply(s, op) {
 // scores and votes are never sent, not even inside the page's data.
 export const PUBLIC_LEVELS = ['off', 'lineup', 'results'];
 export function publicState(s) {
-  const out = { ...emptyState(), rankings: {} };
+  const out = { ...emptyState(), rankings: {}, lanes: {} };
   for (const c of Object.values(s.categories)) {
     if (c.public !== 'lineup' && c.public !== 'results') continue;
     const ev = s.events[c.eventId];
@@ -290,6 +290,7 @@ export function publicState(s) {
       const { auditionJudgeId, ...pub } = p;
       out.participants[p.id] = pub;
     }
+    out.lanes[c.id] = stageLanes(s, c).map((l) => ({ now: l.now?.id ?? null, next: l.next.map((p) => p.id) })); // no judge
     if (c.public === 'results') {
       out.rankings[c.id] = showcaseRanking(s, c.id).map((r) => ({ id: r.participant.id, rank: r.rank, tie: r.tie, total: r.total }));
     }

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyState, apply, validate } from './model.js';
+import { emptyState, apply, validate, publicState } from './model.js';
 import { standardOrder, deriveBracket, tally, nextMatch } from './battle.js';
-import { showcaseRanking, stageGroups, stageIds } from './scoring.js';
+import { showcaseRanking, stageGroups, stageIds, stageLanes } from './scoring.js';
 
 let n = 0;
 const run = (s, type, payload, actor = { role: 'admin' }) => {
@@ -92,6 +92,12 @@ test('audition running order: one by one for the panel, one dancer per judge whe
   assert.deepEqual(ids(), [['p1', 'p2', 'p3'], ['p4', 'p6'], ['p5'], ['p7']]); // no valid judge: last, alone
   s = apply(s, { type: 'stage.set', payload: { categoryId: 'c', currentId: 'p1', nextId: 'p4', currentIds: ['p1', 'p2', 'p3'], nextIds: ['p4', 'p6'] } });
   assert.deepEqual(stageIds(s.categories.c), ['p1', 'p2', 'p3']);
+  const lanes = () => stageLanes(s, s.categories.c).map((l) => [l.judgeId, l.now?.id ?? null, l.next.map((p) => p.id)]);
+  assert.deepEqual(lanes(), [['j1', 'p1', ['p4']], ['j2', 'p2', []], ['j3', 'p3', ['p6']]]);
+  // the public page gets the same lanes, without saying which judge
+  const pub = publicState({ ...s, events: { e: { id: 'e' } }, categories: { c: { ...s.categories.c, eventId: 'e', public: 'lineup' } } });
+  assert.deepEqual(pub.lanes.c, [{ now: 'p1', next: ['p4'] }, { now: 'p2', next: [] }, { now: 'p3', next: ['p6'] }]);
+  assert.ok(!/j[123]/.test(JSON.stringify(pub)));
   s = apply(s, { type: 'stage.set', payload: { categoryId: 'c', currentId: 'p4', nextId: null } }); // saved by an older version
   assert.deepEqual(stageIds(s.categories.c), ['p4']);
   assert.deepEqual(stageIds({ stage: { currentId: 'p2' } }), ['p2']);

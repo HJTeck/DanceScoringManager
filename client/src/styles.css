@@ -242,7 +242,9 @@ table.grid { width: 100%; border-collapse: collapse; }
 .pub-list { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .pub-list li { padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
 .pub-list li.on-stage { border-color: var(--bad); box-shadow: inset 4px 0 var(--bad); }
-.pub-now { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+.pub-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.pub-now { display: flex; flex-direction: column; gap: 14px; }
+.pub-next { display: flex; gap: 12px; padding: 4px 0; } .pub-next b { min-width: 3em; } .pub-next span { min-width: 0; overflow-wrap: anywhere; }
 .pub-now .who-name { font-size: 18px; }
 .pub-vs { text-align: center; }
 .pub-vs-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; margin-top: 8px; }
