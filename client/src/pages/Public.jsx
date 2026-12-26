@@ -82,20 +82,39 @@ function NowNext({ state, cat }) {
   );
 }
 
+// Two screens: the order dancers go on stage, and (once the admin picks "Results") ranking and scores.
 function PublicShowcase({ state, cat }) {
-  if (cat.public !== 'results') {
-    const order = participantsOf(state, cat.id);
-    return (
-      <>
-        <NowNext state={state} cat={cat} />
-        <h3>Running order</h3>
-        <ol className="pub-list">
-          {order.map((p) => <li key={p.id} className={stageIds(cat).includes(p.id) ? 'on-stage' : ''}><Who p={p} size={36} /></li>)}
-        </ol>
-        <p className="muted small">Scores will appear here once the organiser publishes the results.</p>
-      </>
-    );
-  }
+  const [screen, setScreen] = useStored('public.screen', 'order');
+  const published = cat.public === 'results';
+  const shown = published ? screen : 'order';
+  return (
+    <>
+      {published && (
+        <nav className="tabs">
+          {[['order', 'Running order'], ['scores', 'Ranking & scores']].map(([v, l]) => (
+            <button key={v} className={shown === v ? 'active' : ''} onClick={() => setScreen(v)}>{l}</button>
+          ))}
+        </nav>
+      )}
+      {shown === 'scores' ? <PublicRanking state={state} cat={cat} /> : <PublicOrder state={state} cat={cat} />}
+    </>
+  );
+}
+
+function PublicOrder({ state, cat }) {
+  return (
+    <>
+      <NowNext state={state} cat={cat} />
+      <h3>Running order</h3>
+      <ol className="pub-list">
+        {participantsOf(state, cat.id).map((p) => <li key={p.id} className={stageIds(cat).includes(p.id) ? 'on-stage' : ''}><Who p={p} size={36} /></li>)}
+      </ol>
+      {cat.public !== 'results' && <p className="muted small">Scores will appear here once the organiser publishes the results.</p>}
+    </>
+  );
+}
+
+function PublicRanking({ state, cat }) {
   const rows = rankingOf(state, cat);
   return (
     <div className="table-wrap">

@@ -273,14 +273,16 @@ const PUBLISH = [
 ];
 export function PublishBar({ cat, dispatch, canEdit }) {
   const cur = cat.public || 'off';
+  const showcase = { lineup: 'One screen: the running order and who is on stage. Ranking and scores stay hidden.', results: 'Two screens: the running order, and ranking with scores.' };
+  const about = (v, tip) => (cat.type === 'showcase' && showcase[v]) || tip;
   return (
     <div className="card row wrap gap">
       <b>Public results page:</b>
       {PUBLISH.map(([v, l, tip]) => (
-        <button key={v} title={tip} disabled={!canEdit} className={`btn small ${cur === v ? 'primary' : ''}`}
+        <button key={v} title={about(v, tip)} disabled={!canEdit} className={`btn small ${cur === v ? 'primary' : ''}`}
           onClick={() => dispatch('entity.patch', { coll: 'categories', id: cat.id, patch: { public: v } })}>{l}</button>
       ))}
-      <span className="muted small">{PUBLISH.find((x) => x[0] === cur)[2]}</span>
+      <span className="muted small">{about(cur, PUBLISH.find((x) => x[0] === cur)[2])}</span>
     </div>
   );
 }

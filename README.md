@@ -55,7 +55,8 @@ The event never depends on it: no internet at the venue just means the copy catc
 
 **Choosing what is public:** Admin → **Results** → for each category pick *Hidden* (default),
 *Line-up* (dancers, running order, battle pairings and winners, no scores) or *Results*
-(adds scores and rankings). Tip: keep showcases on Line-up until after the LED reveal.
+(adds scores and rankings). A showcase on *Results* has two screens on the public page:
+*Running order* and *Ranking & scores*. To hide the scores, pick *Line-up*. Tip: keep showcases on Line-up until after the LED reveal.
 
 On the venue Wi-Fi the same public page also works without internet: `http://<hub address>:8080/live`.
 
