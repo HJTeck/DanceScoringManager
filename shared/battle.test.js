@@ -98,6 +98,12 @@ test('audition running order: one by one for the panel, one dancer per judge whe
   const pub = publicState({ ...s, events: { e: { id: 'e' } }, categories: { c: { ...s.categories.c, eventId: 'e', public: 'lineup' } } });
   assert.deepEqual(pub.lanes.c, [{ now: 'p1', next: ['p4'] }, { now: 'p2', next: [] }, { now: 'p3', next: ['p6'] }]);
   assert.ok(!/j[123]/.test(JSON.stringify(pub)));
+  // p3 moves to judge 2 while on stage, which puts them in a later round: never on stage and up next at once
+  s = run(s, 'entity.patch', { coll: 'participants', id: 'p3', patch: { auditionJudgeId: 'j2' } });
+  const l = stageLanes(s, s.categories.c);
+  assert.ok(stageGroups(s, s.categories.c).slice(1).flat().some((p) => p.id === 'p3'));
+  assert.ok(!l.flatMap((x) => x.next).some((p) => ['p1', 'p2', 'p3'].includes(p.id)));
+  assert.ok(l.some((x) => x.next.length));
   s = apply(s, { type: 'stage.set', payload: { categoryId: 'c', currentId: 'p4', nextId: null } }); // saved by an older version
   assert.deepEqual(stageIds(s.categories.c), ['p4']);
   assert.deepEqual(stageIds({ stage: { currentId: 'p2' } }), ['p2']);

@@ -68,7 +68,8 @@ export const stageIds = (cat) => cat?.stage?.currentIds ?? [cat?.stage?.currentI
 export function stageLanes(s, cat, ahead = 5) {
   const groups = stageGroups(s, cat);
   const now = stageIds(cat).map((id) => s.participants[id]).filter(Boolean);
-  const later = groups.slice(groups.findIndex((g) => g.some((p) => now.includes(p))) + 1).flat();
+  const later = groups.slice(groups.findIndex((g) => g.some((p) => now.includes(p))) + 1).flat()
+    .filter((p) => !now.includes(p)); // changing judges mid-round can put someone on stage into a later round
   if (!isAssignedAudition(cat)) return [{ judgeId: null, now: now[0] || null, next: later.slice(0, ahead) }];
   const judgeOf = (p) => judgesForParticipant(cat, p)[0] ?? null;
   return [...(cat.judgeIds || []), null]
